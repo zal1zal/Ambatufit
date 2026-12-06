@@ -128,66 +128,7 @@ export function SafetyNotice({ level = 'urgent', message }) {
   );
 }
 
-const stripInternalRefs = (raw) =>
-  String(raw || '')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\[(?:Sumber|Ref|SRC|E\d|D\d|M\d)[^\]]*\]/gi, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-
-export function FormattedText({ text, dark = false }) {
-  const color = dark ? tokens.color.textOnDark : tokens.color.text;
-  const muted = dark ? tokens.color.mutedOnDark : tokens.color.textMuted;
-  const lines = String(text || '').split('\n');
-  return (
-    <View style={{ gap: 6, marginTop: 4 }}>
-      {lines.map((rawLine, idx) => {
-        const line = stripInternalRefs(rawLine);
-        if (!line) return <View key={idx} style={{ height: 4 }} />;
-        if (line.startsWith('### ')) {
-          return (
-            <Text
-              key={idx}
-              style={{
-                fontFamily: fontFamilies.bodySemiBold,
-                fontSize: 18,
-                lineHeight: 25,
-                color: dark ? tokens.color.primary : tokens.color.text,
-                marginTop: idx > 0 ? 8 : 0,
-              }}
-            >
-              {line.slice(4)}
-            </Text>
-          );
-        }
-        if (line.startsWith('• ') || line.startsWith('- ')) {
-          return (
-            <Text
-              key={idx}
-              style={{
-                fontFamily: fontFamilies.body,
-                fontSize: 15,
-                lineHeight: 22,
-                color,
-                paddingLeft: 8,
-              }}
-            >
-              • {line.slice(2).trim()}
-            </Text>
-          );
-        }
-        return (
-          <Text
-            key={idx}
-            style={{ fontFamily: fontFamilies.body, fontSize: 15, lineHeight: 22, color: dark ? muted : color }}
-          >
-            {line}
-          </Text>
-        );
-      })}
-    </View>
-  );
-}
+export { FormattedText, normalizeMathAndSymbols } from './FormattedText';
 
 export function SimpleTable({ headers = [], rows = [] }) {
   if (!headers.length || !rows.length) return null;
@@ -314,130 +255,8 @@ export function formatSlotDateParts(startsAt, endsAt) {
   };
 }
 
-let ExpoCameraView = null;
-let useExpoCameraPermissions = null;
-try {
-  const expoCam = require('expo-camera');
-  ExpoCameraView = expoCam?.CameraView || null;
-  useExpoCameraPermissions = expoCam?.useCameraPermissions || null;
-} catch {
-  ExpoCameraView = null;
-  useExpoCameraPermissions = null;
-}
+export { CameraBarcodeScanner } from './CameraBarcodeScanner';
 
-export function CameraBarcodeScanner({ onScanned }) {
-  const [scanned, setScanned] = useState(false);
-  const permHookRes = typeof useExpoCameraPermissions === 'function' ? useExpoCameraPermissions() : null;
-  const permission = permHookRes?.[0] || null;
-  const requestPermission = permHookRes?.[1] || null;
-
-  if (!ExpoCameraView || !useExpoCameraPermissions || Platform.OS === 'web') {
-    return (
-      <View
-        style={{
-          padding: 12,
-          borderRadius: tokens.radius.sm,
-          borderWidth: 1,
-          borderColor: tokens.color.border,
-          backgroundColor: 'rgba(255,255,255,0.06)',
-          gap: 6,
-        }}
-      >
-        <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 14, color: tokens.color.textOnDark }}>
-          Pemindai kamera aktif di perangkat Android / iOS (Expo Go)
-        </Text>
-        <Text style={{ fontFamily: fontFamilies.body, fontSize: 13, color: tokens.color.mutedOnDark }}>
-          Pada peramban web atau mode pengujian, silakan ketik angka barcode (EAN-13) / Nomor Izin Edar di kolom bawah.
-        </Text>
-      </View>
-    );
-  }
-
-  if (!permission) {
-    return <ActivityIndicator color={tokens.color.primary} style={{ marginVertical: 12 }} />;
-  }
-
-  if (!permission.granted) {
-    return (
-      <View
-        style={{
-          padding: 14,
-          borderRadius: tokens.radius.sm,
-          borderWidth: 1,
-          borderColor: tokens.color.primary,
-          backgroundColor: 'rgba(255,255,255,0.06)',
-          gap: 10,
-        }}
-      >
-        <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 14, color: tokens.color.textOnDark }}>
-          Izin Kamera Diperlukan
-        </Text>
-        <Text style={{ fontFamily: fontFamilies.body, fontSize: 13, color: tokens.color.mutedOnDark }}>
-          Izinkan akses kamera agar Anda dapat mengarahkan ponsel ke barcode (EAN-13) pada kemasan obat.
-        </Text>
-        <PrimaryButton title="Buka Izin Kamera" onPress={() => requestPermission && requestPermission()} />
-      </View>
-    );
-  }
-
-  return (
-    <View style={{ gap: 8 }}>
-      <View
-        style={{
-          height: 230,
-          borderRadius: tokens.radius.md,
-          overflow: 'hidden',
-          borderWidth: 2,
-          borderColor: tokens.color.primary,
-          backgroundColor: '#000',
-          position: 'relative',
-        }}
-      >
-        <ExpoCameraView
-          style={{ flex: 1 }}
-          facing="back"
-          barcodeScannerSettings={{
-            barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'qr'],
-          }}
-          onBarcodeScanned={
-            scanned
-              ? undefined
-              : ({ data }) => {
-                  if (!data) return;
-                  setScanned(true);
-                  onScanned?.(String(data).trim());
-                }
-          }
-        />
-        <View
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            top: '22%',
-            left: '12%',
-            right: '12%',
-            bottom: '22%',
-            borderWidth: 2,
-            borderColor: tokens.color.primary,
-            borderRadius: tokens.radius.sm,
-          }}
-        />
-      </View>
-      <Text style={{ fontFamily: fontFamilies.body, fontSize: 13, color: tokens.color.mutedOnDark }}>
-        {scanned
-          ? 'Barcode berhasil dipindai.'
-          : 'Arahkan kotak bidik kamera tepat ke barcode kemasan obat.'}
-      </Text>
-      {scanned && (
-        <SecondaryButton
-          title="Pindai Ulang"
-          onPress={() => setScanned(false)}
-          style={{ backgroundColor: tokens.color.surface }}
-        />
-      )}
-    </View>
-  );
-}
 export function ServiceStatusNotice({ status, provider }) {
   return (
     <View style={styles.status}>
@@ -533,12 +352,48 @@ export function MedicationSafetyNotice({ status = 'informational', message }) {
 }
 export function MedicationInformationCard({ item, onPress }) {
   if (!item || !item.source?.reference_id) return null;
+  const isLimited = item.category === 'obat_bebas_terbatas';
+  const dotColor = isLimited ? '#2563EB' : '#16A34A';
+  const badgeBg = isLimited ? '#EFF6FF' : '#F0FDF4';
+  const badgeBorder = isLimited ? '#BFDBFE' : '#BBF7D0';
   return (
     <Pressable accessibilityRole="button" onPress={onPress}>
       <Card>
-        <TechnicalLabel>
-          {item.category === 'obat_bebas_terbatas' ? 'OBAT BEBAS TERBATAS' : 'OBAT BEBAS'}
-        </TechnicalLabel>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            alignSelf: 'flex-start',
+            gap: 6,
+            paddingHorizontal: 8,
+            paddingVertical: 4,
+            borderRadius: 999,
+            backgroundColor: badgeBg,
+            borderWidth: 1,
+            borderColor: badgeBorder,
+          }}
+        >
+          <View
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: 5,
+              backgroundColor: dotColor,
+              borderWidth: 1,
+              borderColor: '#111827',
+            }}
+          />
+          <Text
+            style={{
+              fontFamily: fontFamilies.mono,
+              fontSize: 11,
+              letterSpacing: 0.6,
+              color: '#111827',
+            }}
+          >
+            {isLimited ? 'OBAT BEBAS TERBATAS' : 'OBAT BEBAS'}
+          </Text>
+        </View>
         <Text style={styles.cardTitle}>{item.display_name}</Text>
         <Text style={styles.bodySmall}>Kandungan aktif: {item.active_ingredient}</Text>
         {Array.isArray(item.general_indications) && item.general_indications.length > 0 ? (
@@ -616,7 +471,11 @@ export function BackButton({ navigation }) {
     <SecondaryButton
       title="‹  Kembali"
       style={{ flex: 1, minHeight: 54 }}
-      onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
+      onPress={() =>
+        navigation.canGoBack()
+          ? navigation.goBack()
+          : navigation.navigate('MainTabs', { screen: 'Home' })
+      }
     />
   );
 }
@@ -625,7 +484,7 @@ export function HomeButton({ navigation }) {
     <SecondaryButton
       title="⌂  Beranda"
       style={{ flex: 1, minHeight: 54 }}
-      onPress={() => navigation.navigate('Home')}
+      onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}
     />
   );
 }

@@ -53,11 +53,28 @@ class Settings(BaseSettings):
     NUTRITION_PROVIDER_BASE_URL: str = ''
     GYM_PROVIDER_BASE_URL: str = ''
     NUTRITION_PROVIDER_API_KEY: str = ''
+    NUTRITION_PROVIDER_BEARER_TOKEN: str = ''
+    NUTRITION_PROVIDER_EMAIL: str = ''
+    NUTRITION_PROVIDER_PASSWORD: str = ''
     GYM_PROVIDER_API_KEY: str = ''
     
     # Partner API Keys for server-to-server calls to AmbatuFit
     # Format: "provider_id:api_key,provider_id2:api_key2"
     PARTNER_API_KEYS: str = "ambatunoutrish:noutrish-sec-key-123,ambatumove:move-sec-key-456"
+
+    # External Booking Provider (Cal.com v2 API) - Shared Assessment stays internal
+    BOOKING_PROVIDER: str = "internal"  # internal | calcom
+    CALCOM_API_BASE_URL: str = "https://api.cal.com/v2"
+    CALCOM_API_KEY: str = ""
+    CALCOM_EVENT_TYPE_MAP: str = ""  # Format: "pro-demo-001:123456,pro-demo-002:123457"
+    CALCOM_DEFAULT_EVENT_TYPE_ID: str = ""
+    CALCOM_TIMEOUT_SECONDS: float = 8.0
+
+    # Lightweight Gemini API for STB-safe Medication Information Matching
+    GEMINI_API_KEY: str = ""
+    GEMINI_MEDICATION_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MEDICATION_TIMEOUT_SECONDS: float = 12.0
+    MEDICATION_AI_ENABLED: bool = True
 
     # Pretrained LLM Runtime Configuration (Section 4.1 & 9 - Off-STB)
     LLM_PROVIDER: str = ""
@@ -97,6 +114,27 @@ class Settings(BaseSettings):
                 provider, key = entry.split(":", 1)
                 keys[key.strip()] = provider.strip()
         return keys
+
+    @property
+    def calcom_event_type_dict(self) -> dict[str, str]:
+        mapping: dict[str, str] = {}
+        for entry in self.CALCOM_EVENT_TYPE_MAP.split(","):
+            if ":" in entry:
+                pro_id, event_id = entry.split(":", 1)
+                if pro_id.strip() and event_id.strip():
+                    mapping[pro_id.strip()] = event_id.strip()
+        return mapping
+
+    @property
+    def effective_gemini_api_key(self) -> str:
+        key = (self.GEMINI_API_KEY or "").strip()
+        if key and "replace" not in key.lower():
+            return key
+        if (self.LLM_PROVIDER or "").strip().lower() == "gemini":
+            llm_key = (self.LLM_API_KEY or "").strip()
+            if llm_key and "replace" not in llm_key.lower():
+                return llm_key
+        return ""
 
 
 settings = Settings()

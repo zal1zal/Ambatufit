@@ -3,7 +3,8 @@ from typing import List, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.db import Professional, Booking, Assessment
+from app.db import Professional, Booking, Assessment, User
+from app.clients.integration_client import calcom_client
 from app.contexts.consultation_booking.repository import ConsultationRepository
 from app.contexts.identity_access.repository import IdentityRepository
 from app.schemas.consultation import (
@@ -42,6 +43,29 @@ class ConsultationService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Tenaga profesional tidak ditemukan.",
             )
+
+        external_slots = calcom_client.fetch_available_slots(professional_id)
+        if external_slots is not None:
+            synced: List[SlotDTO] = []
+            for item in external_slots:
+                slot = self.repo.upsert_external_slot(
+                    slot_id=item["id"],
+                    professional_id=professional_id,
+                    starts_at=item["starts_at"],
+                    ends_at=item["ends_at"],
+                )
+                if slot.is_available:
+                    synced.append(
+                        SlotDTO(
+                            id=slot.id,
+                            professional_id=slot.professional_id,
+                            starts_at=slot.starts_at,
+                            ends_at=slot.ends_at,
+                            is_available=slot.is_available,
+                        )
+                    )
+            return synced
+
         slots = self.repo.list_slots(professional_id, available_only=True)
         return [
             SlotDTO(
@@ -55,10 +79,35 @@ class ConsultationService:
         ]
 
     def book_slot(self, user_id: str, req: BookingRequest) -> BookingResponse:
+        external_provider: Optional[str] = None
+        external_booking_id: Optional[str] = None
+
+        slot = self.repo.get_slot(req.slot_id)
+        if slot and slot.is_available and (
+            req.slot_id.startswith("calcom:") or calcom_client.is_configured()
+        ):
+            user = self.db.get(User, user_id)
+            ext_res = calcom_client.create_booking(
+                professional_id=req.professional_id,
+                starts_at=slot.starts_at,
+                attendee_name=(user.display_name or user.email) if user else "Pengguna AmbatuFit",
+                attendee_email=user.email if user else "user@ambatufit.local",
+            )
+            if ext_res is not None:
+                if ext_res.get("conflict"):
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Slot jadwal ini telah terisi pada penyedia jadwal eksternal.",
+                    )
+                external_provider = "calcom"
+                external_booking_id = ext_res.get("uid") or None
+
         booking = self.repo.create_booking_atomic(
             professional_id=req.professional_id,
             slot_id=req.slot_id,
             user_id=user_id,
+            external_provider=external_provider,
+            external_booking_id=external_booking_id,
         )
         if not booking:
             raise HTTPException(
@@ -73,6 +122,11 @@ class ConsultationService:
             slot_id=booking.slot_id,
             status=booking.status,
             created_at=booking.created_at,
+            professional_name=booking.professional.display_name if booking.professional else None,
+            starts_at=booking.slot.starts_at if booking.slot else None,
+            ends_at=booking.slot.ends_at if booking.slot else None,
+            external_provider=booking.external_provider,
+            external_booking_id=booking.external_booking_id,
         )
 
     def list_my_bookings(self, user_id: str) -> List[BookingResponse]:
@@ -86,9 +140,12 @@ class ConsultationService:
                 slot_id=b.slot_id,
                 status=b.status,
                 created_at=b.created_at,
-                professional_name=b.professional.display_name,
-                starts_at=b.slot.starts_at,
+                professional_name=b.professional.display_name if b.professional else None,
+                starts_at=b.slot.starts_at if b.slot else None,
+                ends_at=b.slot.ends_at if b.slot else None,
                 consent_id=(consent.id if (consent := self.identity_repo.get_active_consent_for_booking(b.id, b.professional_id)) else None),
+                external_provider=b.external_provider,
+                external_booking_id=b.external_booking_id,
             )
             for b in bookings
         ]

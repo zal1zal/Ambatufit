@@ -5,6 +5,7 @@ import { userMessage } from '../services/apiErrors';
 const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [ready, setReady] = useState(false);
   const [startupError, setStartupError] = useState('');
   const [restoreAttempt, setRestoreAttempt] = useState(0);
@@ -36,11 +37,15 @@ export function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       user,
+      needsOnboarding,
       ready,
       startupError,
       retryStartup() { setRestoreAttempt((attempt) => attempt + 1); },
+      completeOnboarding() { setNeedsOnboarding(false); },
       async register(email, password, displayName) {
-        return ApiService.auth.register(email, password, displayName);
+        const res = await ApiService.auth.register(email, password, displayName);
+        setNeedsOnboarding(true);
+        return res;
       },
       async login(email, password) {
         const result = await ApiService.auth.login(email, password);
@@ -59,10 +64,11 @@ export function AuthProvider({ children }) {
           }
         } catch {}
         await AuthSession.clear();
+        setNeedsOnboarding(false);
         setUser(null);
       },
     }),
-    [user, ready, startupError],
+    [user, needsOnboarding, ready, startupError],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

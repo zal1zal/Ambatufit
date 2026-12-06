@@ -3,6 +3,7 @@ import { AccessibilityInfo } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { ROUTES, STACK_ROUTES } from './routeNames';
 import AppTabs from './AppTabs';
+import { useAuth } from '../state/AuthContext';
 import { tokens } from '../theme/tokens';
 import {
   AssessmentResultScreen,
@@ -42,6 +43,8 @@ const map = {
   ProfessionalSharedAssessment: ProfessionalSharedAssessmentScreen,
 };
 export default function AppStack() {
+  const auth = useAuth();
+  const startOnboarding = !!auth?.needsOnboarding;
   const [reduceMotion, setReduceMotion] = useState(false);
   useEffect(() => {
     let active = true;
@@ -56,15 +59,23 @@ export default function AppStack() {
   }, []);
   return (
     <Stack.Navigator
+      initialRouteName={startOnboarding ? ROUTES.HealthProfileEdit : ROUTES.MainTabs}
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: tokens.color.background },
         animation: reduceMotion ? 'none' : 'slide_from_right',
       }}
     >
-      <Stack.Screen name={ROUTES.Home} component={AppTabs} />
+      <Stack.Screen name={ROUTES.MainTabs} component={AppTabs} />
       {STACK_ROUTES.map((name) => (
-        <Stack.Screen key={name} name={name} component={map[name]} />
+        <Stack.Screen
+          key={name}
+          name={name}
+          component={map[name]}
+          initialParams={
+            name === ROUTES.HealthProfileEdit && startOnboarding ? { onboarding: true } : undefined
+          }
+        />
       ))}
     </Stack.Navigator>
   );

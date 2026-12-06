@@ -66,6 +66,16 @@ async def get_nutrition_foods(query: str | None = Query(None, max_length=200)):
 
 
 @app.get('/integration/v1/fitness/gyms', response_model=GymList, dependencies=[Depends(authorize)])
-async def get_fitness_gyms(city: str | None = Query(None, max_length=200)):
-    items, provider_status = await ambatumove_adapter.get_gyms(city)
+async def get_fitness_gyms(
+    city: str | None = Query(None, max_length=200),
+    latitude: float | None = Query(None, ge=-90, le=90),
+    longitude: float | None = Query(None, ge=-180, le=180),
+    radius_km: float | None = Query(None, gt=0, le=100),
+):
+    items, provider_status = await ambatumove_adapter.get_gyms(
+        city,
+        latitude=latitude,
+        longitude=longitude,
+        radius_km=radius_km,
+    )
     return {'items': items, 'total': len(items), 'provider_status': provider_status}

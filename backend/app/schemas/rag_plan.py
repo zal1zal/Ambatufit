@@ -122,6 +122,9 @@ class PlanDraftRequest(BaseModel):
     reported_complaint: Optional[str] = Field(default=None, max_length=500)
     nutrition_query: Optional[str] = Field(default=None, max_length=120)
     city: Optional[str] = Field(default=None, max_length=120)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    radius_km: Optional[float] = Field(default=None, gt=0, le=100)
     plan_duration_choice: Optional[str] = Field(default=None, max_length=60)
 
 
@@ -132,6 +135,9 @@ class PlanReviseRequest(BaseModel):
     reported_complaint: Optional[str] = Field(default=None, max_length=500)
     nutrition_query: Optional[str] = Field(default=None, max_length=120)
     city: Optional[str] = Field(default=None, max_length=120)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    radius_km: Optional[float] = Field(default=None, gt=0, le=100)
 
 
 class StructuredNutritionTargetDTO(BaseModel):

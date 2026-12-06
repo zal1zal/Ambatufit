@@ -224,6 +224,7 @@ export const ApiService = {
         core(`/medications${qs({ query, indication, limit, offset })}`),
       ),
     get: (id) => checked(medicationDetailSchema, core(`/medications/${encodeURIComponent(id)}`)),
+    barcodeLookup: (code) => core(`/medications/barcode-lookup${qs({ code })}`),
     forAssessment: (assessmentId) =>
       checked(
         medicationInformationSchema,
@@ -254,7 +255,18 @@ export const ApiService = {
   },
   integration: {
     nutritionFoods: (query) => checked(nutritionSchema, partner(`/nutrition/foods${qs({ query })}`)),
-    fitnessGyms: (city) => checked(gymsSchema, partner(`/fitness/gyms${qs({ city })}`)),
+    fitnessGyms: (city, geo = {}) =>
+      checked(
+        gymsSchema,
+        partner(
+          `/fitness/gyms${qs({
+            city,
+            latitude: geo?.latitude,
+            longitude: geo?.longitude,
+            radius_km: geo?.radius_km,
+          })}`,
+        ),
+      ),
   },
   professional: {
     sharedAssessment: (id) =>

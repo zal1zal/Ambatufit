@@ -57,3 +57,94 @@ def test_provider_errors_and_malformed_payloads_remain_unavailable(monkeypatch, 
     original_client = httpx.AsyncClient
     monkeypatch.setattr(ambatunoutrish.httpx, 'AsyncClient', lambda **kwargs: original_client(transport=httpx.MockTransport(lambda req: httpx.Response(status, json=body)), **kwargs))
     assert asyncio.run(AmbatuNoutrishAdapter('https://partner.test').get_foods()) == ([], 'unavailable')
+
+
+def test_ambatumove_adapter_parses_live_nizdri_envelope_and_coordinates(monkeypatch):
+    from integration.adapters import ambatumove
+    monkeypatch.setattr(ambatumove.settings, 'INTEGRATION_MODE', 'live')
+    monkeypatch.setattr(ambatumove.settings, 'PARTNER_CONTRACTS_CONFIRMED', True)
+    original_client = httpx.AsyncClient
+
+    def handle(request):
+        assert request.url.path == '/api/v1/gyms'
+        assert request.url.params.get('q') == 'Bandung'
+        return httpx.Response(
+            200,
+            json={
+                'data': [
+                    {
+                        'id': 'gym_bandung_79_gym',
+                        'name': '79 Gym Fitness Center',
+                        'address': {
+                            'street': 'Jl. Pelesiran No. 79',
+                            'city': 'Bandung',
+                            'region': 'West Java',
+                            'country': 'Indonesia',
+                        },
+                        'location': {'latitude': -6.8953791, 'longitude': 107.6053138},
+                    }
+                ],
+                'meta': {'pagination': {'total': 1}},
+            },
+        )
+
+    monkeypatch.setattr(
+        ambatumove.httpx,
+        'AsyncClient',
+        lambda **kwargs: original_client(transport=httpx.MockTransport(handle), **kwargs),
+    )
+    items, status = asyncio.run(
+        AmbatuMoveAdapter('https://nizdri.stei.fun/api/v1').get_gyms(city='Bandung')
+    )
+    assert status == 'available'
+    assert len(items) == 1
+    assert items[0]['name'] == '79 Gym Fitness Center'
+    assert items[0]['address'] == 'Jl. Pelesiran No. 79, Bandung, West Java, Indonesia'
+    assert items[0]['latitude'] == pytest.approx(-6.8953791)
+    assert items[0]['longitude'] == pytest.approx(107.6053138)
+
+
+def test_ambatunoutrish_adapter_parses_live_stb_products_schema(monkeypatch):
+    from integration.adapters import ambatunoutrish
+    monkeypatch.setattr(ambatunoutrish.settings, 'INTEGRATION_MODE', 'live')
+    monkeypatch.setattr(ambatunoutrish.settings, 'PARTNER_CONTRACTS_CONFIRMED', True)
+    monkeypatch.setattr(ambatunoutrish.settings, 'NUTRITION_PROVIDER_BEARER_TOKEN', 'demo-jwt')
+    original_client = httpx.AsyncClient
+
+    def handle(request):
+        assert request.url.path == '/api/v1/products'
+        assert request.url.params.get('q') == 'susu'
+        assert request.url.params.get('discover') == '1'
+        assert request.headers.get('Authorization') == 'Bearer demo-jwt'
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    'id': 'prod-001',
+                    'name': 'Susu Rendah Lemak',
+                    'brand': 'Ultra',
+                    'nutrientsPer100': {
+                        'energy': 110,
+                        'protein': 6.5,
+                        'carbohydrate': 12.0,
+                        'fat': 3.2,
+                    },
+                }
+            ],
+        )
+
+    monkeypatch.setattr(
+        ambatunoutrish.httpx,
+        'AsyncClient',
+        lambda **kwargs: original_client(transport=httpx.MockTransport(handle), **kwargs),
+    )
+    items, status = asyncio.run(
+        AmbatuNoutrishAdapter('https://stb.stei.fun/api/v1').get_foods(query='susu')
+    )
+    assert status == 'available'
+    assert len(items) == 1
+    assert items[0]['name'] == 'Susu Rendah Lemak (Ultra)'
+    assert items[0]['calories_kcal'] == 110
+    assert items[0]['protein_g'] == 6.5
+    assert items[0]['carbs_g'] == 12.0
+    assert items[0]['fat_g'] == 3.2

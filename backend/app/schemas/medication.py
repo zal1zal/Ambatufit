@@ -46,3 +46,17 @@ class MedicationInformationResponse(BaseModel):
     information_status: MedicationInfoStatus
     message: str = ""
 
+
+class BarcodeLookupResponse(BaseModel):
+    found: bool = False
+    code: str
+    status: str
+    nie: str = "—"
+    barcode: str = "—"
+    product_name: str = "—"
+    active_ingredients: str = "—"
+    category_label: str = "—"
+    gs1_origin: str = "—"
+    safety_note: str = ""
+    matched_query: str = ""
+

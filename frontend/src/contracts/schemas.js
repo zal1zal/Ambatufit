@@ -59,6 +59,17 @@ export const profileUpdateSchema = z
     ]),
     age_years: z.number().int().min(0).max(130).nullable().optional(),
     sex_for_model: z.enum(['M', 'F', 'unknown']).optional(),
+    height_cm: z.number().int().min(50).max(260).nullable().optional(),
+    weight_kg: z.number().min(10).max(350).nullable().optional(),
+    city: z.string().max(120).nullable().optional(),
+    daily_activity_level: z.enum(['sedentary', 'lightly_active', 'moderately_active', 'very_active']).nullable().optional(),
+    preferred_intensity: z.enum(['low', 'moderate', 'vigorous']).nullable().optional(),
+    busy_hours: z.string().max(160).nullable().optional(),
+    preferred_workout_time: z.enum(['morning', 'afternoon', 'evening', 'weekend_focus']).nullable().optional(),
+    sleep_window: z.string().max(64).nullable().optional(),
+    allergies: z.array(z.string()).optional(),
+    personal_notes: z.string().max(1500).nullable().optional(),
+    onboarding_completed: z.boolean().optional(),
   })
   .passthrough();
 export const mealPortionLogItemSchema = z
@@ -100,7 +111,7 @@ export const passwordChangeInputSchema = z.object({ current_password: z.string()
 export const passwordChangeResponseSchema = z.object({ status: z.string(), message: z.string() }).passthrough();
 export const logoutResponseSchema = z.object({ status: z.string(), revoked: z.boolean(), message: z.string() }).passthrough();
 export const loginSchema = z.object({ access_token: z.string().min(1), token_type: z.literal('bearer'), expires_in: z.number().positive(), user: userSchema });
-export const profileSchema = profileUpdateSchema.extend({ user_id: z.string().min(1), display_name: z.string().nullable().optional(), age_years: z.number().int().min(0).max(130).nullable(), dietary_preferences: z.array(z.string()), activity_preferences: z.array(z.string()), known_conditions: z.array(z.string()), updated_at: z.string().datetime({ offset: true }) });
+export const profileSchema = profileUpdateSchema.extend({ user_id: z.string().min(1), display_name: z.string().nullable().optional(), age_years: z.number().int().min(0).max(130).nullable(), dietary_preferences: z.array(z.string()), activity_preferences: z.array(z.string()), known_conditions: z.array(z.string()), updated_at: z.string().datetime({ offset: true }) }).passthrough();
 export const assessmentListItemSchema = z.object({ id: z.string(), status: z.enum(assessmentStatuses), created_at: z.string().datetime({ offset: true }), summary: z.string(), safety_level: z.enum(safetyLevels) });
 export const guidanceItemSchema = z.object({ id: z.string(), category: z.string(), title: z.string(), description: z.string(), source: z.object({ provider_id: z.string(), reference_id: z.string() }), readiness: z.enum(['ready', 'needs_review', 'unavailable']) });
 export const guidanceSchema = z.object({ items: z.array(guidanceItemSchema), provider_status: z.object({ ambatunoutrish: providerStatusSchema, ambatumove: providerStatusSchema }) });
@@ -130,7 +141,7 @@ export const medicationInformationSchema = z.object({
 });
 export const professionalSchema = z.object({ id: z.string(), display_name: z.string(), specialty: z.enum(['doctor', 'dietitian']), description: z.string(), is_active: z.boolean() });
 export const slotSchema = z.object({ id: z.string(), professional_id: z.string(), starts_at: z.string().datetime({ offset: true }), ends_at: z.string().datetime({ offset: true }), is_available: z.boolean() });
-export const bookingSchema = bookingInputSchema.extend({ id: z.string(), status: z.string(), created_at: z.string().datetime({ offset: true }), consent_id: z.string().nullable().optional(), professional_name: z.string().nullable().optional(), starts_at: z.string().datetime({ offset: true }).nullable().optional() }).passthrough();
+export const bookingSchema = bookingInputSchema.extend({ id: z.string(), status: z.string(), created_at: z.string().datetime({ offset: true }), consent_id: z.string().nullable().optional(), professional_name: z.string().nullable().optional(), starts_at: z.string().datetime({ offset: true }).nullable().optional(), ends_at: z.string().datetime({ offset: true }).nullable().optional(), external_provider: z.string().nullable().optional(), external_booking_id: z.string().nullable().optional() }).passthrough();
 export const consentInputSchema = z.object({ assessment_id: z.string().min(1), professional_id: z.string().min(1), booking_id: z.string().min(1), grant: z.literal(true), expires_at: z.string().datetime({ offset: true }).optional() });
 export const consentSchema = z.object({ id: z.string(), status: z.enum(['active', 'revoked', 'expired']) });
 export const capabilitiesSchema = z.object({ ai_inference: providerStatusSchema, nutrition_integration: providerStatusSchema, gym_integration: providerStatusSchema });

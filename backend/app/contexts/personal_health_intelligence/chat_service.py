@@ -119,9 +119,19 @@ class ChatService:
         history = [{"role": r.role, "content": r.content} for r in history_rows[-8:]]
 
         profile = self.health_repo.get_or_create_profile(user_id)
+        bmi_part = ""
+        if profile.height_cm and profile.weight_kg:
+            bmi = round(profile.weight_kg / ((profile.height_cm / 100.0) ** 2), 1)
+            bmi_part = f", height={profile.height_cm}cm, weight={profile.weight_kg}kg (IMT={bmi})"
         profile_summary = (
-            f"goal={profile.health_goal}, dietary={profile.dietary_preferences}, "
-            f"activity={profile.activity_preferences}, known={profile.known_conditions}"
+            f"nama={profile.display_name or '-'}, usia={profile.age_years or '-'}, sex={profile.sex_for_model}"
+            f"{bmi_part}, kota={profile.city or '-'}, goal={profile.health_goal}, "
+            f"aktivitas_harian={profile.daily_activity_level or '-'}, intensitas_pilihan={profile.preferred_intensity or '-'}, "
+            f"jam_sibuk={profile.busy_hours or '-'}, waktu_olahraga_ideal={profile.preferred_workout_time or '-'}, "
+            f"jam_tidur={profile.sleep_window or '-'}, "
+            f"dietary={profile.dietary_preferences}, activity={profile.activity_preferences}, "
+            f"known_conditions={profile.known_conditions}, allergies={profile.allergies}, "
+            f"catatan_personal={(profile.personal_notes or '')[:300]}"
         )
         concern = self.db.query(Assessment).filter(
             Assessment.user_id == user_id,

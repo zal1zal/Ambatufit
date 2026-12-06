@@ -27,12 +27,36 @@ class ConsultationRepository:
     def get_slot(self, slot_id: str) -> Optional[ProfessionalSlot]:
         return self.db.query(ProfessionalSlot).filter(ProfessionalSlot.id == slot_id).first()
 
+    def upsert_external_slot(
+        self,
+        slot_id: str,
+        professional_id: str,
+        starts_at: datetime,
+        ends_at: datetime,
+    ) -> ProfessionalSlot:
+        existing = self.get_slot(slot_id)
+        if existing:
+            return existing
+        slot = ProfessionalSlot(
+            id=slot_id,
+            professional_id=professional_id,
+            starts_at=starts_at,
+            ends_at=ends_at,
+            is_available=True,
+        )
+        self.db.add(slot)
+        self.db.commit()
+        self.db.refresh(slot)
+        return slot
+
     def create_booking_atomic(
         self,
         professional_id: str,
         slot_id: str,
         user_id: Optional[str] = None,
         external_user_ref: Optional[str] = None,
+        external_provider: Optional[str] = None,
+        external_booking_id: Optional[str] = None,
     ) -> Optional[Booking]:
         """
         Atomic booking transaction.
@@ -69,6 +93,8 @@ class ConsultationRepository:
             professional_id=professional_id,
             slot_id=slot_id,
             status="confirmed",
+            external_provider=external_provider,
+            external_booking_id=external_booking_id,
             created_at=datetime.utcnow(),
         )
         self.db.add(booking)

@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 from sqlalchemy.orm import Session
 
+from app.clients.ai_client import gemini_medication_client
 from app.config import RULES_DIR
 from app.db import MedicationCatalogItem
 from app.schemas.medication import (
@@ -230,6 +231,19 @@ def search_medications(
         if _matches_q(item)
         and (not ind or any(ind in g.lower() for g in item.general_indications))
     ]
+    if not filtered and (q or ind) and gemini_medication_client.is_enabled():
+        ai_query = " ".join(part for part in (q, ind) if part).strip()
+        ai_res = gemini_medication_client.match_medications(
+            db,
+            evidence_labels=[],
+            evidence_codes=[],
+            notes=f"Pencarian edukasi obat bebas/terbatas untuk: {ai_query}",
+            duration_days=1,
+            now=now,
+        )
+        if ai_res is not None and ai_res.information_status in ("available", "restricted"):
+            return ai_res
+
     page = filtered[offset : offset + limit]
     msg = (
         MEDICATION_DISCLAIMER

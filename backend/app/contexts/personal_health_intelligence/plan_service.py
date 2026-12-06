@@ -11,6 +11,7 @@ Clean separation of concerns:
 """
 from datetime import datetime, timezone
 import json
+import math
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy.orm import Session
@@ -240,9 +241,40 @@ def _compute_structured_nutrition_targets(
     goal: str,
     dietary_preferences: List[str],
     recovery_proto: Optional[Dict[str, Any]],
+    *,
+    age_years: Optional[int] = None,
+    sex_for_model: str = "unknown",
+    height_cm: Optional[int] = None,
+    weight_kg: Optional[float] = None,
+    daily_activity_level: Optional[str] = None,
 ) -> Dict[str, Any]:
     prefs = set(dietary_preferences or [])
-    if goal == "muscle_gain" or "high_protein" in prefs:
+    if weight_kg and height_cm:
+        eff_age = age_years if age_years is not None else 25
+        sex_offset = 5 if sex_for_model == "M" else (-161 if sex_for_model == "F" else -78)
+        bmr = 10.0 * float(weight_kg) + 6.25 * float(height_cm) - 5.0 * float(eff_age) + sex_offset
+        act_mult = {
+            "sedentary": 1.2,
+            "lightly_active": 1.375,
+            "moderately_active": 1.55,
+            "very_active": 1.725,
+        }.get(daily_activity_level or "", 1.35)
+        tdee = bmr * act_mult
+        if goal == "muscle_gain":
+            kcal = int(round((tdee + 250) / 10.0) * 10)
+            prot = int(round(float(weight_kg) * 1.7))
+        elif goal == "active_lifestyle":
+            kcal = int(round((tdee + 100) / 10.0) * 10)
+            prot = int(round(float(weight_kg) * (1.5 if "high_protein" in prefs else 1.35)))
+        else:
+            kcal = int(round(tdee / 10.0) * 10)
+            prot = int(round(float(weight_kg) * (1.5 if "high_protein" in prefs else 1.2)))
+        kcal = max(1200, min(4500, kcal))
+        prot = max(45, min(250, prot))
+        fat = max(35, min(140, int(round((kcal * 0.27) / 9.0))))
+        rem_kcal = max(200, kcal - (prot * 4) - (fat * 9))
+        carbs = max(60, min(650, int(round(rem_kcal / 4.0))))
+    elif goal == "muscle_gain" or "high_protein" in prefs:
         kcal, prot, carbs, fat = 2350, 110, 280, 70
     elif goal == "active_lifestyle":
         kcal, prot, carbs, fat = 2200, 85, 275, 65
@@ -323,6 +355,9 @@ class PlanService:
         reported_complaint: Optional[str],
         nutrition_query: Optional[str],
         city: Optional[str],
+        latitude: Optional[float] = None,
+        longitude: Optional[float] = None,
+        radius_km: Optional[float] = None,
     ) -> Tuple[str, str, Dict[str, Any], List[Dict[str, Any]], Dict[str, Any], Dict[str, Any], List[str], List[Dict[str, Any]], List[str], List[str], str]:
         # 1. Authorized profile & history retrieval
         profile = self.repo.get_or_create_profile(user_id)
@@ -469,6 +504,7 @@ class PlanService:
             nutr_notes.append("Daftar menu makanan mitra belum dihubungkan; ikuti panduan porsi makan bergizi seimbang pada tabel di bawah.")
 
         # AmbatuMove: NEVER called when safety_level restricts physical activity!
+        effective_city = (city or "").strip() or (profile.city or "").strip() or None
         if safety_level in ("urgent", "review_recommended"):
             gyms, gym_status = [], "unavailable"
             act_restricted = True
@@ -482,10 +518,45 @@ class PlanService:
                 ]
         else:
             act_restricted = False
-            gyms, gym_status = await integration_client.get_gyms(city=city)
+            if latitude is not None and longitude is not None:
+                gyms, gym_status = await integration_client.get_gyms(
+                    city=effective_city,
+                    latitude=latitude,
+                    longitude=longitude,
+                    radius_km=radius_km or 15.0,
+                )
+            else:
+                gyms, gym_status = await integration_client.get_gyms(city=effective_city)
+
+            if latitude is not None and longitude is not None and gyms:
+                def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+                    r = 6371.0
+                    d_lat = math.radians(lat2 - lat1)
+                    d_lng = math.radians(lng2 - lng1)
+                    a = (
+                        math.sin(d_lat / 2) ** 2
+                        + math.cos(math.radians(lat1))
+                        * math.cos(math.radians(lat2))
+                        * math.sin(d_lng / 2) ** 2
+                    )
+                    return round(2 * r * math.asin(math.sqrt(a)), 2)
+
+                enriched_gyms: List[Dict[str, Any]] = []
+                for g in gyms:
+                    g_copy = dict(g)
+                    glat, glng = g_copy.get("latitude"), g_copy.get("longitude")
+                    if isinstance(glat, (int, float)) and isinstance(glng, (int, float)):
+                        g_copy["distance_km"] = _haversine_km(latitude, longitude, float(glat), float(glng))
+                    enriched_gyms.append(g_copy)
+                enriched_gyms.sort(key=lambda x: x.get("distance_km", 999999.0))
+                gyms = enriched_gyms
+
             act_notes = []
             if gym_status == "available" and gyms:
-                act_notes.append("Lokasi fasilitas olahraga terdekat tersedia sesuai kota Anda.")
+                if latitude is not None and longitude is not None:
+                    act_notes.append("Lokasi fasilitas olahraga diurutkan berdasarkan jarak terdekat dari lokasi Anda saat ini.")
+                else:
+                    act_notes.append("Lokasi fasilitas olahraga terdekat tersedia sesuai kota Anda.")
             elif gym_status == "unavailable":
                 act_notes.append("Daftar tempat olahraga sedang tidak tersedia; Anda tetap dapat melakukan aktivitas ringan aman seperti jalan santai.")
             else:
@@ -514,7 +585,139 @@ class PlanService:
             goal=goal,
             dietary_preferences=profile.dietary_preferences,
             recovery_proto=recovery_proto,
+            age_years=profile.age_years,
+            sex_for_model=profile.sex_for_model,
+            height_cm=profile.height_cm,
+            weight_kg=profile.weight_kg,
+            daily_activity_level=profile.daily_activity_level,
         )
+
+        # 7. Lightweight Gemini Plan Enrichment grounded in live AmbatuNourish, AmbatuMove & recent monitoring
+        if safety_level != "urgent":
+            recent_mon_rows = (
+                self.db.query(MonitoringEntry)
+                .filter(MonitoringEntry.user_id == user_id)
+                .order_by(MonitoringEntry.recorded_at.desc())
+                .limit(5)
+                .all()
+            )
+            recent_monitoring = [
+                {
+                    "note": (m.wellbeing_note or "")[:180],
+                    "tags": json.loads(m.symptom_tags_json or "[]")[:5],
+                }
+                for m in recent_mon_rows
+            ]
+            enriched = await ai_client.generate_personalized_plan_enrichment(
+                goal=goal,
+                profile={
+                    "age_years": profile.age_years,
+                    "sex": profile.sex_for_model,
+                    "height_cm": profile.height_cm,
+                    "weight_kg": profile.weight_kg,
+                    "city": effective_city,
+                    "daily_activity_level": profile.daily_activity_level,
+                    "preferred_intensity": profile.preferred_intensity,
+                    "busy_hours": profile.busy_hours,
+                    "preferred_workout_time": profile.preferred_workout_time,
+                    "sleep_window": profile.sleep_window,
+                    "allergies": profile.allergies,
+                    "personal_notes": (profile.personal_notes or "")[:500] or None,
+                    "dietary_preferences": profile.dietary_preferences,
+                    "activity_preferences": profile.activity_preferences,
+                    "known_conditions": profile.known_conditions,
+                },
+                reported_complaint=reported_complaint,
+                user_note=user_note,
+                safety_level=safety_level,
+                activity_restricted=act_restricted,
+                partner_foods=foods,
+                partner_gyms=gyms,
+                nutrition_targets=nutr_targets,
+                recent_monitoring=recent_monitoring,
+            )
+            if isinstance(enriched, dict):
+                if isinstance(enriched.get("recovery_focus_title"), str) and enriched["recovery_focus_title"].strip():
+                    profile_snapshot["recovery_focus_title"] = enriched["recovery_focus_title"].strip()
+                if isinstance(enriched.get("recovery_focus"), str) and enriched["recovery_focus"].strip():
+                    profile_snapshot["recovery_focus"] = enriched["recovery_focus"].strip()
+                raw_sched = enriched.get("daily_schedule")
+                if isinstance(raw_sched, list):
+                    valid_sched = []
+                    for row in raw_sched:
+                        if isinstance(row, list) and len(row) >= 3 and all(str(c).strip() for c in row[:3]):
+                            benefit = (
+                                str(row[3]).strip()
+                                if len(row) >= 4 and str(row[3]).strip()
+                                else "Mendukung kebugaran dan konsistensi target harian Anda."
+                            )
+                            valid_sched.append(
+                                [str(row[0]).strip(), str(row[1]).strip(), str(row[2]).strip(), benefit]
+                            )
+                    if valid_sched:
+                        profile_snapshot["daily_schedule"] = valid_sched[:6]
+                raw_supps = enriched.get("supplement_and_otc_suggestions")
+                if isinstance(raw_supps, list):
+                    from app.clients.ai_client import _contains_forbidden_rx
+                    valid_supps = []
+                    for s in raw_supps[:4]:
+                        if not isinstance(s, dict):
+                            continue
+                        s_name = str(s.get("name") or "").strip()
+                        s_cat = str(s.get("category") or "suplemen").strip().lower()
+                        if not s_name or s_cat not in ("suplemen", "obat_bebas", "obat_bebas_terbatas"):
+                            continue
+                        brands = [
+                            str(b).strip()
+                            for b in (s.get("example_brands") or [])
+                            if isinstance(b, str) and b.strip()
+                        ][:4]
+                        if _contains_forbidden_rx(f"{s_name} {' '.join(brands)}"):
+                            continue
+                        valid_supps.append(
+                            {
+                                "name": s_name,
+                                "category": s_cat,
+                                "example_brands": brands,
+                                "purpose": str(s.get("purpose") or "").strip(),
+                                "safety_note": str(s.get("safety_note") or "").strip()
+                                or "Baca aturan pakai pada kemasan dan konsultasikan dengan dokter/apoteker.",
+                            }
+                        )
+                    if valid_supps:
+                        profile_snapshot["supplement_and_otc_suggestions"] = valid_supps
+                raw_habits = enriched.get("habits")
+                if isinstance(raw_habits, list):
+                    valid_habits = [
+                        {
+                            "id": f"hab-ai-{i + 1}",
+                            "title": str(h.get("title") or "").strip(),
+                            "description": str(h.get("description") or "").strip(),
+                            "category": str(h.get("category") or "habit").strip(),
+                        }
+                        for i, h in enumerate(raw_habits[:6])
+                        if isinstance(h, dict)
+                        and str(h.get("title") or "").strip()
+                        and str(h.get("description") or "").strip()
+                    ]
+                    if valid_habits:
+                        habits = valid_habits
+                raw_nn = enriched.get("nutrition_notes")
+                if isinstance(raw_nn, list):
+                    clean_nn = [str(x).strip() for x in raw_nn if isinstance(x, str) and x.strip()]
+                    if clean_nn:
+                        nutr_notes = clean_nn[:4]
+                raw_an = enriched.get("activity_notes")
+                if isinstance(raw_an, list):
+                    clean_an = [str(x).strip() for x in raw_an if isinstance(x, str) and x.strip()]
+                    if clean_an:
+                        act_notes = clean_an[:4]
+                raw_mg = enriched.get("monitoring_guidance")
+                if isinstance(raw_mg, list):
+                    clean_mg = [str(x).strip() for x in raw_mg if isinstance(x, str) and x.strip()]
+                    if clean_mg:
+                        monitoring_guidance = clean_mg[:4]
+
         nutr_section = {
             "provider": "ambatunoutrish",
             "provider_status": food_status,
@@ -564,6 +767,9 @@ class PlanService:
             reported_complaint=req.reported_complaint,
             nutrition_query=req.nutrition_query,
             city=req.city,
+            latitude=req.latitude,
+            longitude=req.longitude,
+            radius_km=req.radius_km,
         )
         now = _utc_now()
         plan = PersonalizedPlan(
@@ -646,6 +852,9 @@ class PlanService:
             reported_complaint=req.reported_complaint,
             nutrition_query=req.nutrition_query,
             city=req.city,
+            latitude=req.latitude,
+            longitude=req.longitude,
+            radius_km=req.radius_km,
         )
         if parent.status == "active":
             parent.status = "archived"

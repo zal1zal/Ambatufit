@@ -1,5 +1,6 @@
 export const ROUTES = Object.freeze({
   Login: 'Login',
+  MainTabs: 'MainTabs',
   Home: 'Home',
   SymptomAssessment: 'SymptomAssessment',
   AssessmentResult: 'AssessmentResult',

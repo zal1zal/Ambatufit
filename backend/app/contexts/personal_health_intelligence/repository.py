@@ -59,6 +59,27 @@ class HealthRepository:
             profile.activity_preferences = dto.activity_preferences
         if 'known_conditions' in dto.model_fields_set:
             profile.known_conditions = dto.known_conditions
+        if 'height_cm' in dto.model_fields_set:
+            profile.height_cm = dto.height_cm
+        if 'weight_kg' in dto.model_fields_set:
+            profile.weight_kg = dto.weight_kg
+        if 'city' in dto.model_fields_set:
+            profile.city = (dto.city or "").strip() or None
+        if 'daily_activity_level' in dto.model_fields_set:
+            profile.daily_activity_level = dto.daily_activity_level
+        if 'preferred_intensity' in dto.model_fields_set:
+            profile.preferred_intensity = dto.preferred_intensity
+        if 'busy_hours' in dto.model_fields_set:
+            profile.busy_hours = (dto.busy_hours or "").strip() or None
+        if 'preferred_workout_time' in dto.model_fields_set:
+            profile.preferred_workout_time = dto.preferred_workout_time
+        if 'sleep_window' in dto.model_fields_set:
+            profile.sleep_window = (dto.sleep_window or "").strip() or None
+        if 'allergies' in dto.model_fields_set:
+            profile.allergies = [a.strip() for a in (dto.allergies or []) if a and a.strip()]
+        if 'personal_notes' in dto.model_fields_set:
+            profile.personal_notes = (dto.personal_notes or "").strip() or None
+        profile.onboarding_completed = True
         profile.updated_at = datetime.utcnow()
         self.db.commit()
         self.db.refresh(profile)

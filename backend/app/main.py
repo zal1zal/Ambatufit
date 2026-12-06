@@ -36,9 +36,28 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+API_DESCRIPTION = """
+API backend untuk **AmbatuFit** (penilaian awal gejala berbasis AI & red-flag screening, panduan kesehatan personal & pemantauan harian, informasi & keamanan obat OTC, konsultasi profesional berbasis persetujuan/consent, serta Partner API lintas kelompok).
+
+### Cara Mencoba di Halaman Ini
+
+1. Jalankan `POST /api/v1/auth/register` atau `POST /api/v1/auth/login` lalu salin nilai `access_token` dari respons.
+2. Klik tombol **Authorize** di kanan atas, tempel token pada `HTTPBearer` (untuk endpoint pengguna/profesional) atau masukkan API key pada `APIKeyHeader` (`X-API-Key`, untuk endpoint `/api/v1/partner/*`), lalu klik **Authorize**.
+3. Semua endpoint yang sesuai peran sekarang bisa langsung dicoba lewat tombol **Try it out**.
+
+### Ringkasan Akses & Integrasi
+
+- **Autentikasi Mandiri**: Daftar, masuk, dan kelola profil berjalan langsung di Core API AmbatuFit (`Authorization: Bearer <access_token>`), dengan peran `user` dan `professional`.
+- **Partner API (Server-to-Server)**: Kelompok mitra (**AmbatuNourish** & **AmbatuMove**) mengakses direktori tenaga profesional, slot jadwal, pemesanan konsultasi, rekomendasi aktivitas fisik, dan *injury check* melalui `/api/v1/partner/*` menggunakan header `X-API-Key`.
+- **Konsultasi & Ringkasan Pra-Konsultasi**: Slot & pemesanan konsultasi mendukung penyedia jadwal eksternal (Cal.com) dengan fallback internal, sedangkan `GET /api/v1/professional/bookings/{id}/shared-assessment` tetap dikelola internal dan hanya dapat diakses profesional dengan *consent* aktif.
+- **Informasi Obat & Keselamatan**: Pencocokan obat OTC (`obat_bebas` & `obat_bebas_terbatas`) selalu melewati *deterministic red-flag safety gate* lebih dulu, lalu katalog terverifikasi dan fallback ringan Gemini API dengan cache SQLite (ramah STB 256MB).
+- **Integrasi Mitra (Off-STB)**: Data nutrisi (**AmbatuNourish** — `stb.stei.fun`) dan direktori/peta gym (**AmbatuMove** — `nizdri.stei.fun`) dikonsumsi secara terpisah melalui layanan integrasi (`/integration/v1`) tanpa mengirim data keluhan medis personal ke mitra.
+- **Format Error Standar**: `{ "error": { "code": "<KODE_ERROR>", "message": "<pesan>", "request_id": "req-..." } }`.
+""".strip()
+
 app = FastAPI(
     title="AmbatuFit STB Microservice",
-    description="Core backend service for AmbatuFit AI-assisted personal health platform. Deployed on STB.",
+    description=API_DESCRIPTION,
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
