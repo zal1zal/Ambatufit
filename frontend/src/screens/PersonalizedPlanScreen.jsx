@@ -13,30 +13,16 @@ import {
   openGymInMaps,
 } from '../components/GymMapCard';
 import {
-  CameraBarcodeScanner,
   Card,
-  ConsentToggle,
-  EvidenceInput,
-  FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
+  DarkHeroCard,
   PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
   SafetyNotice,
-  ScreenShell,
-  ScreenState,
   SecondaryButton,
-  ServiceStatusNotice,
   SimpleTable,
+  StatusBadge,
   TextField,
   TechnicalLabel,
   cleanWebCitations,
-  formatIndonesianDate,
-  formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
 import { useAuth } from '../state/AuthContext';
@@ -69,6 +55,7 @@ export function PersonalizedPlanScreen({ navigation, route }) {
 
   const plans = records(planList.data);
   const current = selectedPlan || plans[0] || null;
+  const topUrgent = current?.safety_level === 'urgent';
 
   const detectPlanLocation = async () => {
     setLocBusy(true);
@@ -161,6 +148,17 @@ export function PersonalizedPlanScreen({ navigation, route }) {
       title="RENCANA PERSONAL"
       subtitle="Rencana gaya hidup yang disesuaikan dengan profil dan kondisi Anda"
     >
+      {topUrgent && (
+        <SafetyNotice
+          level="urgent"
+          title="!  PERTOLONGAN SEGERA"
+          message={
+            (current.safety_notes || []).length > 0
+              ? `Tunda rencana ini. ${current.safety_notes.join(' ')}`
+              : 'Tunda rencana ini. Jika mengalami gejala berat seperti sulit bernapas atau nyeri dada, segera hubungi layanan darurat. Revisi rencana bukan pengganti pertolongan segera.'
+          }
+        />
+      )}
       <Card dark>
         <TechnicalLabel dark>BUAT RENCANA HIDUP SEHAT</TechnicalLabel>
         <Text style={[styles.cardTitle, { color: tokens.color.textOnDark }]}>
@@ -248,22 +246,47 @@ export function PersonalizedPlanScreen({ navigation, route }) {
               ],
             ];
         const webRefs = cleanWebCitations(current.rag_citations);
+        const isUrgent = current.safety_level === 'urgent';
+        const isReview = current.safety_level === 'review_recommended' || current.status === 'needs_review';
+        const heroBadge = isUrgent || isReview
+          ? { label: 'Perlu Tinjauan', variant: 'review' }
+          : current.status === 'active'
+            ? { label: 'Aktif', variant: 'active' }
+            : { label: 'Draft', variant: 'draft' };
 
         return (
           <>
-            <SafetyNotice level={current.safety_level} message={current.disclaimer} />
-            <Card>
-              <TechnicalLabel>
-                VERSI KE-{current.version} · STATUS: {statusLabel.toUpperCase()}
-              </TechnicalLabel>
-              <Text style={styles.cardTitle}>1. Tujuan & Profil Rencana Anda</Text>
-              <Text style={styles.body}>{current.goal_summary}</Text>
+            {!isUrgent && isReview && (current.safety_notes || []).length > 0 && (
+              <SafetyNotice
+                level="review_recommended"
+                title="!  CATATAN KEAMANAN"
+                message={current.safety_notes.join(' ')}
+              />
+            )}
+            <DarkHeroCard style={{ padding: 16, gap: 12 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <TechnicalLabel dark>
+                  VERSI KE-{current.version} · {statusLabel.toUpperCase()}
+                </TechnicalLabel>
+                <StatusBadge label={heroBadge.label} variant={heroBadge.variant} />
+              </View>
+              <Text style={[styles.cardTitle, { color: tokens.color.textOnDark, marginTop: 0 }]}>
+                1. Tujuan & Profil Rencana Anda
+              </Text>
+              <Text style={[styles.body, { color: tokens.color.textOnDark, marginTop: 0 }]}>
+                {current.goal_summary}
+              </Text>
+              {current.status === 'draft' && !isUrgent && (
+                <PrimaryButton title="Konfirmasi & Aktifkan Rencana" onPress={activate} loading={busy} />
+              )}
+            </DarkHeroCard>
+            <Card compact>
               {recoveryFocus ? (
                 <View
                   style={{
                     backgroundColor: tokens.color.warningBackground,
                     borderLeftWidth: 4,
-                    borderColor: tokens.color.primaryStrong,
+                    borderColor: tokens.color.warning,
                     padding: 12,
                     borderRadius: tokens.radius.sm,
                     marginVertical: 4,
@@ -273,7 +296,7 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                   <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 15, color: tokens.color.text }}>
                     {recoveryTitle || 'Fokus Pemulihan Khusus'}
                   </Text>
-                  <Text style={styles.bodySmall}>{recoveryFocus}</Text>
+                  <Text style={[styles.bodySmall, { marginTop: 0 }]}>{recoveryFocus}</Text>
                 </View>
               ) : null}
               <SimpleTable
@@ -293,9 +316,6 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                   • Mohon lengkapi profil Anda: {q}
                 </Text>
               ))}
-              {current.status === 'draft' && current.safety_level !== 'urgent' && (
-                <PrimaryButton title="Konfirmasi & Aktifkan Rencana" onPress={activate} loading={busy} />
-              )}
             </Card>
 
             <Card>

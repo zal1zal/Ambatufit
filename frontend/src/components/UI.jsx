@@ -10,11 +10,20 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import IconHome from '../../assets/icon-home.svg';
 import IconNext from '../../assets/icon-next.svg';
 import { tokens } from '../theme/tokens';
 import { fontFamilies } from '../theme/fonts';
 
-export function PrimaryButton({ title, onPress, disabled, loading, accessibilityLabel }) {
+export function PrimaryButton({
+  title,
+  onPress,
+  disabled,
+  loading,
+  loadingLabel,
+  accessibilityLabel,
+  style,
+}) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -23,14 +32,15 @@ export function PrimaryButton({ title, onPress, disabled, loading, accessibility
       onPress={onPress}
       style={({ pressed }) => [
         styles.primary,
-        (disabled || loading) && { opacity: 0.55 },
-        pressed && { transform: [{ scale: 0.99 }] },
+        disabled && !loading && { backgroundColor: tokens.color.border },
+        pressed && !disabled && !loading && { backgroundColor: tokens.color.primaryStrong },
+        style,
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={tokens.color.textOnPrimary} />
+        <Text style={styles.primaryText}>{loadingLabel || title}</Text>
       ) : (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           <Text style={styles.primaryText}>{title}</Text>
           <IconNext width={22} height={22} />
         </View>
@@ -38,16 +48,33 @@ export function PrimaryButton({ title, onPress, disabled, loading, accessibility
     </Pressable>
   );
 }
-export function SecondaryButton({ title, onPress, style, disabled }) {
+export function SecondaryButton({
+  title,
+  onPress,
+  style,
+  disabled,
+  selected = false,
+  accessibilityLabel,
+}) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={accessibilityLabel || title}
+      accessibilityState={selected ? { selected: true } : undefined}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.secondary, disabled && { opacity: 0.45 }, style]}
+      style={({ pressed }) => [
+        styles.secondary,
+        selected && styles.secondarySelected,
+        pressed && !disabled && {
+          backgroundColor: selected ? tokens.color.primaryStrong : tokens.color.grid,
+        },
+        style,
+      ]}
     >
-      <Text style={styles.secondaryText}>{title}</Text>
+      <Text style={[styles.secondaryText, selected && { color: tokens.color.textOnPrimary }]}>
+        {title}
+      </Text>
     </Pressable>
   );
 }
@@ -57,15 +84,48 @@ export function TextField({
   onChangeText,
   placeholder,
   error,
+  helperText,
   secureTextEntry,
   keyboardType,
   multiline,
   accessibilityLabel,
+  disabled = false,
+  editable = true,
   dark = false,
+  autoCapitalize,
+  style,
 }) {
+  const [focused, setFocused] = useState(false);
+  const isDisabled = disabled || editable === false;
+  const isInvalid = Boolean(error);
+
+  const wrapperBorderColor = isInvalid
+    ? tokens.color.danger
+    : focused
+      ? tokens.color.accent
+      : tokens.color.border;
+  const wrapperBorderWidth = !isInvalid && focused ? tokens.borderWidth.focus : tokens.borderWidth.hairline;
+  const inputBorderColor = isInvalid
+    ? tokens.color.danger
+    : focused
+      ? tokens.color.accent
+      : tokens.color.border;
+
   return (
-    <View style={{ gap: 8, marginBottom: 12 }}>
-      <Text style={[styles.label, dark && { color: tokens.color.textOnDark }]}>{label}</Text>
+    <View
+      style={[
+        styles.textFieldWrapper,
+        {
+          borderColor: wrapperBorderColor,
+          borderWidth: wrapperBorderWidth,
+          backgroundColor: dark ? tokens.color.surfaceDarkRaised : tokens.color.surface,
+        },
+        style,
+      ]}
+    >
+      {label ? (
+        <Text style={[styles.label, dark && { color: tokens.color.textOnDark }]}>{label}</Text>
+      ) : null}
       <TextInput
         accessibilityLabel={accessibilityLabel || label}
         value={value}
@@ -75,58 +135,218 @@ export function TextField({
         secureTextEntry={secureTextEntry}
         keyboardType={keyboardType}
         multiline={multiline}
+        editable={!isDisabled}
+        autoCapitalize={autoCapitalize}
         textAlignVertical={multiline ? 'top' : 'center'}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         style={[
           styles.input,
-          multiline && { height: 100, paddingTop: 12 },
-          error && { borderColor: tokens.color.danger },
+          { borderColor: inputBorderColor },
+          isDisabled && { backgroundColor: tokens.color.background, color: tokens.color.textMuted },
+          multiline && { minHeight: 96, paddingVertical: 10 },
         ]}
       />
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {error}
         </Text>
+      ) : helperText ? (
+        <Text style={[styles.helperText, dark && { color: tokens.color.mutedOnDark }]}>
+          {helperText}
+        </Text>
       ) : null}
     </View>
   );
 }
-export function Card({ children, dark = false, style }) {
-  return <View style={[styles.card, dark && styles.dark, style]}>{children}</View>;
+export function Card({ children, dark = false, tone, compact = false, style }) {
+  const resolvedTone = tone || (dark ? 'dark' : 'light');
+  const toneStyle =
+    resolvedTone === 'dark'
+      ? styles.dark
+      : resolvedTone === 'loading' || resolvedTone === 'accent'
+        ? styles.cardAccent
+        : resolvedTone === 'warning'
+          ? styles.cardWarning
+          : resolvedTone === 'danger'
+            ? styles.cardDanger
+            : resolvedTone === 'success'
+              ? styles.cardSuccess
+              : null;
+  return (
+    <View
+      style={[
+        styles.card,
+        compact && { padding: 12, gap: 8 },
+        toneStyle,
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
 }
-export function TechnicalLabel({ children, dark = false }) {
-  return <Text style={[styles.tech, dark && { color: tokens.color.primary }]}>{children}</Text>;
+export function ContentCard({ eyebrow, title, subtitle, children, tone = 'light', compact = true, style }) {
+  const eyebrowColor =
+    tone === 'warning'
+      ? tokens.color.warning
+      : tone === 'danger'
+        ? tokens.color.danger
+        : tone === 'success'
+          ? tokens.color.success
+          : undefined;
+  return (
+    <Card tone={tone} compact={compact} style={style}>
+      {eyebrow ? (
+        <TechnicalLabel dark={tone === 'dark'} style={eyebrowColor ? { color: eyebrowColor } : undefined}>
+          {eyebrow}
+        </TechnicalLabel>
+      ) : null}
+      {title ? (
+        <Text
+          style={[
+            styles.cardTitle,
+            { marginTop: 0 },
+            tone === 'dark' && { color: tokens.color.textOnDark },
+          ]}
+        >
+          {title}
+        </Text>
+      ) : null}
+      {subtitle ? (
+        <Text
+          style={[
+            styles.bodySmall,
+            { marginTop: 0 },
+            tone === 'dark' && { color: tokens.color.mutedOnDark },
+          ]}
+        >
+          {subtitle}
+        </Text>
+      ) : null}
+      {children}
+    </Card>
+  );
+}
+export function DarkHeroCard({ eyebrow, rightLabel, title, subtitle, children, style }) {
+  return (
+    <View style={[styles.heroDark, style]}>
+      {eyebrow || rightLabel ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          {eyebrow ? <TechnicalLabel dark>{eyebrow}</TechnicalLabel> : <View />}
+          {rightLabel ? <TechnicalLabel dark>{rightLabel}</TechnicalLabel> : null}
+        </View>
+      ) : null}
+      {title ? (
+        <Text style={[styles.sectionTitle, { color: tokens.color.textOnDark }]}>{title}</Text>
+      ) : null}
+      {subtitle ? (
+        <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark, marginTop: 0 }]}>
+          {subtitle}
+        </Text>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+export function StatusBadge({ label, variant = 'info', icon, onPress, style }) {
+  const palette = {
+    active: { bg: tokens.color.successBackground, text: tokens.color.success, border: null },
+    success: { bg: tokens.color.successBackground, text: tokens.color.success, border: null },
+    warning: { bg: tokens.color.warningBackground, text: tokens.color.warning, border: null },
+    review: { bg: tokens.color.warningBackground, text: tokens.color.warning, border: null },
+    urgent: { bg: tokens.color.dangerBackground, text: tokens.color.danger, border: null },
+    danger: { bg: tokens.color.dangerBackground, text: tokens.color.danger, border: null },
+    error: { bg: tokens.color.dangerBackground, text: tokens.color.danger, border: null },
+    failed: { bg: tokens.color.dangerBackground, text: tokens.color.danger, border: null },
+    info: { bg: tokens.color.accentBackground, text: tokens.color.accent, border: null },
+    citation: { bg: tokens.color.accentBackground, text: tokens.color.accent, border: null },
+    draft: { bg: tokens.color.primary, text: tokens.color.textOnPrimary, border: null },
+    suggested: { bg: tokens.color.surface, text: tokens.color.text, border: tokens.color.border },
+    tagSelected: { bg: tokens.color.accentBackground, text: tokens.color.accent, border: tokens.color.accent },
+    tagAvailable: { bg: tokens.color.surface, text: tokens.color.text, border: tokens.color.border },
+  }[variant] || { bg: tokens.color.accentBackground, text: tokens.color.accent, border: null };
+
+  const content = (
+    <View
+      style={[
+        styles.badge,
+        {
+          backgroundColor: palette.bg,
+          borderWidth: palette.border ? 1 : 0,
+          borderColor: palette.border || 'transparent',
+        },
+        style,
+      ]}
+    >
+      {icon ? <Text style={[styles.badgeText, { color: palette.text }]}>{icon}</Text> : null}
+      <Text style={[styles.badgeText, { color: palette.text }]}>{label}</Text>
+    </View>
+  );
+
+  if (onPress) {
+    return (
+      <Pressable accessibilityRole="button" onPress={onPress}>
+        {content}
+      </Pressable>
+    );
+  }
+  return content;
+}
+export function TechnicalLabel({ children, dark = false, style }) {
+  return (
+    <Text style={[styles.tech, dark && { color: tokens.color.primary }, style]}>{children}</Text>
+  );
 }
 export function PageTitle({ eyebrow, title, subtitle }) {
   return (
-    <View style={{ marginBottom: 24 }}>
+    <View style={{ gap: 8, marginBottom: 4 }}>
       {eyebrow ? <TechnicalLabel>{eyebrow}</TechnicalLabel> : null}
       <Text style={styles.title}>{title}</Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
     </View>
   );
 }
-export function SafetyNotice({ level = 'urgent', message }) {
-  const urgent = level === 'urgent';
+export function SafetyNotice({ level = 'urgent', title, message, style }) {
+  const config =
+    level === 'urgent'
+      ? {
+          bg: tokens.color.dangerBackground,
+          border: tokens.color.danger,
+          accent: tokens.color.danger,
+          defaultTitle: 'PENTING: BANTUAN MEDIS',
+        }
+      : level === 'none' || level === 'info'
+        ? {
+            bg: tokens.color.accentBackground,
+            border: tokens.color.accent,
+            accent: tokens.color.accent,
+            defaultTitle: 'BATAS INFORMASI / EDUKATIF',
+          }
+        : {
+            bg: tokens.color.warningBackground,
+            border: tokens.color.warning,
+            accent: tokens.color.warning,
+            defaultTitle: 'DISCLAIMER',
+          };
   return (
     <View
       accessibilityRole="alert"
       style={[
         styles.notice,
         {
-          backgroundColor: urgent ? tokens.color.dangerBackground : tokens.color.warningBackground,
-          borderColor: urgent ? tokens.color.danger : tokens.color.warning,
+          backgroundColor: config.bg,
+          borderColor: config.border,
         },
+        style,
       ]}
     >
-      <Text
-        style={[styles.cardTitle, { color: urgent ? tokens.color.danger : tokens.color.warning }]}
-      >
-        {urgent ? 'PENTING: BANTUAN MEDIS' : 'DISCLAIMER'}
-      </Text>
-      <Text style={styles.body}>{message}</Text>
+      <Text style={[styles.tech, { color: config.accent }]}>{title || config.defaultTitle}</Text>
+      <Text style={[styles.bodySmall, { color: tokens.color.text, marginTop: 0 }]}>{message}</Text>
     </View>
   );
 }
+export const SafetyBanner = SafetyNotice;
 
 export { FormattedText, normalizeMathAndSymbols } from './FormattedText';
 
@@ -258,18 +478,31 @@ export function formatSlotDateParts(startsAt, endsAt) {
 export { CameraBarcodeScanner } from './CameraBarcodeScanner';
 
 export function ServiceStatusNotice({ status, provider }) {
+  const isSuccess = status === 'available' || status === 'connected' || status === 'success';
+  const railColor = isSuccess ? tokens.color.success : tokens.color.danger;
+  const bgColor = isSuccess ? tokens.color.successBackground : tokens.color.dangerBackground;
+  const borderColor = isSuccess ? tokens.color.success : tokens.color.danger;
   return (
-    <View style={styles.status}>
-      <Text style={styles.tech}>
+    <View
+      style={[
+        styles.status,
+        {
+          backgroundColor: bgColor,
+          borderColor,
+          borderLeftColor: railColor,
+        },
+      ]}
+    >
+      <Text style={[styles.tech, { color: railColor }]}>
         {provider} /{' '}
-        {status === 'available'
+        {isSuccess
           ? 'TERSEDIA'
           : status === 'not_configured'
             ? 'BELUM TERHUBUNG'
             : 'TIDAK TERSEDIA'}
       </Text>
-      <Text style={styles.bodySmall}>
-        {status === 'available'
+      <Text style={[styles.bodySmall, { color: tokens.color.text }]}>
+        {isSuccess
           ? 'Informasi dari layanan mitra tersedia.'
           : status === 'empty'
             ? 'Belum ada hasil yang sesuai.'
@@ -280,10 +513,18 @@ export function ServiceStatusNotice({ status, provider }) {
     </View>
   );
 }
-export function ScreenState({ title, message, action, onPress }) {
+export function ScreenState({ title, message, action, onPress, tone = 'light' }) {
+  const eyebrowColor =
+    tone === 'danger'
+      ? tokens.color.danger
+      : tone === 'success'
+        ? tokens.color.success
+        : undefined;
   return (
-    <Card>
-      <TechnicalLabel>STATUS / INFORMASI</TechnicalLabel>
+    <Card tone={tone}>
+      <TechnicalLabel style={eyebrowColor ? { color: eyebrowColor } : undefined}>
+        STATUS / INFORMASI
+      </TechnicalLabel>
       <Text style={styles.cardTitle}>{title}</Text>
       <Text style={styles.body}>{message}</Text>
       {action ? <SecondaryButton title={action} onPress={onPress} /> : null}
@@ -342,13 +583,19 @@ export function MedicationSourceAttribution({ source }) {
   );
 }
 export function MedicationSafetyNotice({ status = 'informational', message }) {
-  const isRestricted = status === 'restricted';
-  return (
-    <SafetyNotice
-      level={isRestricted ? 'urgent' : 'review_recommended'}
-      message={message}
-    />
-  );
+  const level =
+    status === 'restricted'
+      ? 'urgent'
+      : status === 'unavailable'
+        ? 'review_recommended'
+        : 'info';
+  const title =
+    status === 'restricted'
+      ? undefined
+      : status === 'unavailable'
+        ? 'INFORMASI OBAT TIDAK TERSEDIA'
+        : 'INFORMASI KESELAMATAN';
+  return <SafetyNotice level={level} title={title} message={message} />;
 }
 export function MedicationInformationCard({ item, onPress }) {
   if (!item || !item.source?.reference_id) return null;
@@ -380,15 +627,15 @@ export function MedicationInformationCard({ item, onPress }) {
               borderRadius: 5,
               backgroundColor: dotColor,
               borderWidth: 1,
-              borderColor: '#111827',
+              borderColor: tokens.color.text,
             }}
           />
           <Text
             style={{
               fontFamily: fontFamilies.mono,
               fontSize: 11,
-              letterSpacing: 0.6,
-              color: '#111827',
+              letterSpacing: 0.3,
+              color: tokens.color.text,
             }}
           >
             {isLimited ? 'OBAT BEBAS TERBATAS' : 'OBAT BEBAS'}
@@ -426,38 +673,52 @@ export function ConsentToggle({ value, onChange }) {
   );
 }
 export function BottomTabItem({ label, active, onPress, icon: Icon }) {
+  const canRenderIcon = typeof Icon === 'function' || typeof Icon === 'string';
   return (
     <Pressable
       accessibilityRole="tab"
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
       onPress={onPress}
-      style={{ flex: 1, minHeight: 76, alignItems: 'center', justifyContent: 'center', gap: 3 }}
+      style={{
+        flex: 1,
+        minHeight: 62,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 2,
+        gap: 3,
+      }}
     >
       <View
         style={{
           height: 3,
-          width: 25,
-          backgroundColor: active ? tokens.color.primary : tokens.color.surface,
+          width: 24,
+          backgroundColor: active ? tokens.color.primary : 'transparent',
         }}
       />
       <View
         style={{
-          height: 34,
-          width: 46,
+          height: 30,
+          width: 42,
           borderRadius: tokens.radius.sm,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: active ? tokens.color.primary : tokens.color.surface,
+          backgroundColor: active ? tokens.color.primary : 'transparent',
         }}
       >
-        {Icon ? <Icon width={24} height={24} /> : null}
+        {canRenderIcon ? <Icon width={22} height={22} /> : null}
       </View>
       <Text
         numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}
+        maxFontSizeMultiplier={1.15}
+        ellipsizeMode="tail"
         style={{
           fontFamily: active ? fontFamilies.bodySemiBold : fontFamilies.bodyMedium,
-          fontSize: 14,
+          fontSize: 11,
+          lineHeight: 14,
+          textAlign: 'center',
           color: active ? tokens.color.text : tokens.color.textMuted,
         }}
       >
@@ -468,24 +729,38 @@ export function BottomTabItem({ label, active, onPress, icon: Icon }) {
 }
 export function BackButton({ navigation }) {
   return (
-    <SecondaryButton
-      title="‹  Kembali"
-      style={{ flex: 1, minHeight: 54 }}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Kembali"
       onPress={() =>
         navigation.canGoBack()
           ? navigation.goBack()
           : navigation.navigate('MainTabs', { screen: 'Home' })
       }
-    />
+      style={({ pressed }) => [
+        styles.footerBack,
+        pressed && { backgroundColor: tokens.color.surfaceDarkRaised },
+      ]}
+    >
+      <Text style={styles.footerBackText}>←  Kembali</Text>
+    </Pressable>
   );
 }
 export function HomeButton({ navigation }) {
+  const canRenderHomeIcon = typeof IconHome === 'function' || typeof IconHome === 'string';
   return (
-    <SecondaryButton
-      title="⌂  Beranda"
-      style={{ flex: 1, minHeight: 54 }}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Beranda"
       onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}
-    />
+      style={({ pressed }) => [
+        styles.footerHome,
+        pressed && { backgroundColor: tokens.color.grid },
+      ]}
+    >
+      {canRenderHomeIcon ? <IconHome width={20} height={20} /> : <Text style={styles.footerHomeText}>⌂</Text>}
+      <Text style={styles.footerHomeText}>Beranda</Text>
+    </Pressable>
   );
 }
 export function EvidenceInput({ evidence, value, onChange, error }) {
@@ -700,15 +975,22 @@ export function EvidenceInput({ evidence, value, onChange, error }) {
     </Card>
   );
 }
-export function ScreenShell({ children }) {
+export function ScreenShell({ children, accentBarHeight = 7, contentStyle }) {
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: tokens.color.background }}>
-      <View style={{ height: 7, backgroundColor: tokens.color.primary }} />
+    <SafeAreaView
+      edges={['top', 'left', 'right']}
+      style={{ flex: 1, backgroundColor: tokens.color.background }}
+    >
+      <View style={{ height: accentBarHeight, backgroundColor: tokens.color.primary }} />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}>
+        <ScrollView
+          style={{ flex: 1 }}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[styles.screen, contentStyle]}
+        >
           {children}
         </ScrollView>
       </KeyboardAvoidingView>
@@ -717,20 +999,35 @@ export function ScreenShell({ children }) {
 }
 
 const styles = {
-  screen: { padding: 16, paddingTop: 0, paddingBottom: 36, gap: 12 },
+  screen: {
+    flexGrow: 1,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 32,
+    gap: 12,
+    width: '100%',
+    maxWidth: tokens.layout.contentMaxWidth,
+    alignSelf: 'center',
+  },
   title: {
     fontFamily: fontFamilies.display,
     fontSize: 36,
     lineHeight: 40,
+    letterSpacing: 0,
     color: tokens.color.text,
-    marginTop: 8,
+  },
+  sectionTitle: {
+    fontFamily: fontFamilies.displaySemiBold,
+    fontSize: 28,
+    lineHeight: 32,
+    letterSpacing: 0,
+    color: tokens.color.text,
   },
   subtitle: {
     fontFamily: fontFamilies.body,
     fontSize: 14,
     lineHeight: 21,
     color: tokens.color.textMuted,
-    marginTop: 8,
   },
   tech: {
     fontFamily: fontFamilies.mono,
@@ -739,27 +1036,45 @@ const styles = {
     letterSpacing: 0.5,
     color: tokens.color.accent,
   },
-  label: { fontFamily: fontFamilies.body, fontSize: 14, lineHeight: 21, color: tokens.color.text },
+  micro: {
+    fontFamily: fontFamilies.mono,
+    fontSize: 11,
+    lineHeight: 16,
+    letterSpacing: 0.3,
+    color: tokens.color.textMuted,
+  },
+  label: {
+    fontFamily: fontFamilies.body,
+    fontSize: 14,
+    lineHeight: 21,
+    color: tokens.color.text,
+  },
+  helperText: {
+    fontFamily: fontFamilies.body,
+    fontSize: 14,
+    lineHeight: 21,
+    color: tokens.color.textMuted,
+  },
   body: {
     fontFamily: fontFamilies.body,
     fontSize: 16,
     lineHeight: 24,
     color: tokens.color.text,
-    marginTop: 6,
+    marginTop: 4,
   },
   bodySmall: {
     fontFamily: fontFamilies.body,
     fontSize: 14,
     lineHeight: 21,
     color: tokens.color.textMuted,
-    marginTop: 6,
+    marginTop: 4,
   },
   cardTitle: {
     fontFamily: fontFamilies.bodySemiBold,
     fontSize: 18,
     lineHeight: 24,
     color: tokens.color.text,
-    marginTop: 8,
+    marginTop: 4,
   },
   card: {
     backgroundColor: tokens.color.surface,
@@ -767,47 +1082,160 @@ const styles = {
     borderWidth: 1,
     borderRadius: tokens.radius.md,
     padding: 16,
-    gap: 6,
+    gap: 8,
+    elevation: 0,
   },
-  dark: { backgroundColor: tokens.color.surfaceDark, borderColor: tokens.color.surfaceDark },
+  cardLoading: {
+    backgroundColor: tokens.color.accentBackground,
+    borderColor: tokens.color.accent,
+  },
+  cardAccent: {
+    backgroundColor: tokens.color.accentBackground,
+    borderColor: tokens.color.accent,
+  },
+  cardWarning: {
+    backgroundColor: tokens.color.warningBackground,
+    borderColor: tokens.color.warning,
+  },
+  cardDanger: {
+    backgroundColor: tokens.color.dangerBackground,
+    borderColor: tokens.color.danger,
+  },
+  cardSuccess: {
+    backgroundColor: tokens.color.successBackground,
+    borderColor: tokens.color.success,
+  },
+  dark: {
+    backgroundColor: tokens.color.surfaceDark,
+    borderColor: tokens.color.surfaceDark,
+  },
+  heroDark: {
+    backgroundColor: tokens.color.surfaceDark,
+    borderRadius: tokens.radius.md,
+    padding: 16,
+    gap: 8,
+    elevation: 0,
+  },
+  badge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 24,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: tokens.radius.pill,
+    gap: 4,
+  },
+  badgeText: {
+    fontFamily: fontFamilies.bodyMedium,
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 0.1,
+  },
   primary: {
     minHeight: 56,
-    width: 310,
-    maxWidth: '100%',
+    width: '100%',
     backgroundColor: tokens.color.primary,
     borderRadius: tokens.radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
-    alignSelf: 'flex-start',
-    marginTop: 8,
+    elevation: 0,
   },
   primaryText: {
     fontFamily: fontFamilies.bodySemiBold,
-    fontSize: 17,
-    lineHeight: 24,
+    fontSize: 16,
+    lineHeight: 22,
+    letterSpacing: 0.1,
     color: tokens.color.textOnPrimary,
   },
   secondary: {
-    minHeight: 48,
+    minHeight: 52,
+    width: '100%',
+    backgroundColor: tokens.color.surface,
     borderWidth: 1,
-    borderColor: tokens.color.text,
+    borderColor: tokens.color.border,
     borderRadius: tokens.radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
-    marginTop: 8,
+    elevation: 0,
   },
-  secondaryText: { fontFamily: fontFamilies.bodySemiBold, fontSize: 16, color: tokens.color.text },
+  secondarySelected: {
+    backgroundColor: tokens.color.primary,
+    borderColor: tokens.color.text,
+    borderWidth: 2,
+  },
+  secondaryText: {
+    fontFamily: fontFamilies.bodySemiBold,
+    fontSize: 16,
+    lineHeight: 22,
+    letterSpacing: 0.1,
+    color: tokens.color.text,
+  },
+  footerBack: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 54,
+    backgroundColor: tokens.color.surfaceDark,
+    borderRadius: tokens.radius.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    elevation: 0,
+  },
+  footerBackText: {
+    fontFamily: fontFamilies.bodySemiBold,
+    fontSize: 17,
+    lineHeight: 23,
+    letterSpacing: 0.1,
+    color: tokens.color.textOnDark,
+  },
+  footerHome: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 54,
+    backgroundColor: tokens.color.surface,
+    borderWidth: 1,
+    borderColor: tokens.color.border,
+    borderRadius: tokens.radius.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    elevation: 0,
+  },
+  footerHomeText: {
+    fontFamily: fontFamilies.bodySemiBold,
+    fontSize: 17,
+    lineHeight: 23,
+    letterSpacing: 0.1,
+    color: tokens.color.text,
+  },
+  textFieldWrapper: {
+    borderRadius: tokens.radius.md,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: tokens.color.border,
+    backgroundColor: tokens.color.surface,
+    elevation: 0,
+  },
   input: {
-    minHeight: 52,
+    minHeight: 48,
     borderWidth: 1,
     borderColor: tokens.color.border,
     borderRadius: tokens.radius.sm,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     color: tokens.color.text,
     fontFamily: fontFamilies.body,
     fontSize: 16,
+    lineHeight: 24,
     backgroundColor: tokens.color.surface,
   },
   error: {
@@ -815,20 +1243,23 @@ const styles = {
     fontFamily: fontFamilies.body,
     fontSize: 14,
     lineHeight: 21,
-    marginTop: 4,
   },
   notice: {
-    borderLeftWidth: 5,
     borderWidth: 1,
     borderRadius: tokens.radius.md,
     padding: 16,
-    gap: 6,
+    gap: 8,
+    elevation: 0,
   },
   status: {
     padding: 12,
-    borderLeftWidth: 3,
-    borderColor: tokens.color.warning,
+    borderWidth: 1,
+    borderColor: tokens.color.border,
+    borderLeftWidth: tokens.borderWidth.safetyRail,
+    borderLeftColor: tokens.color.warning,
+    borderRadius: tokens.radius.sm,
     backgroundColor: tokens.color.surface,
+    elevation: 0,
   },
   link: { fontFamily: fontFamilies.bodySemiBold, color: tokens.color.text, marginTop: 8 },
   option: {
@@ -839,7 +1270,11 @@ const styles = {
     padding: 10,
     justifyContent: 'center',
   },
-  selected: { borderColor: tokens.color.text, backgroundColor: tokens.color.warningBackground },
+  selected: {
+    borderColor: tokens.color.text,
+    borderWidth: 2,
+    backgroundColor: tokens.color.primary,
+  },
   consent: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', padding: 12, minHeight: 60 },
   checkbox: {
     width: 24,

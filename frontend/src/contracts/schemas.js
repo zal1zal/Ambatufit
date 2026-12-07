@@ -218,6 +218,16 @@ export const medicationProductSearchSchema = listSchema(medicationProductSchema)
   corrected_query: z.string().nullable().optional(),
 });
 
+export const knowledgeSourceSchema = z
+  .object({
+    source_id: z.string().optional(),
+    id: z.string().optional(),
+    title: z.string().optional(),
+    url: z.string().optional(),
+    verification_status: z.string().optional(),
+  })
+  .passthrough();
+
 export const chatCitationSchema = z
   .object({
     source_id: z.string(),
@@ -297,5 +307,112 @@ export const progressSummarySchema = z
     recent_assessments: z.array(z.any()),
     recent_monitoring: z.array(z.any()),
     plan_history: z.array(z.any()),
+  })
+  .passthrough();
+
+export const ambatuMoveMetaSchema = z
+  .object({
+    request_id: z.string().nullable().optional(),
+    pagination: z
+      .object({
+        limit: z.number().int().nonnegative().optional(),
+        offset: z.number().int().nonnegative().optional(),
+        total: z.number().int().nonnegative().optional(),
+        has_more: z.boolean().optional(),
+      })
+      .passthrough()
+      .optional(),
+  })
+  .passthrough();
+
+export const ambatuMoveEnvelopeSchema = (dataSchema) =>
+  z
+    .object({
+      data: dataSchema,
+      meta: ambatuMoveMetaSchema.optional(),
+    })
+    .passthrough();
+
+export const ambatuMoveFacilitySchema = z.union([
+  z.string().min(1),
+  z
+    .object({
+      id: z.union([z.string(), z.number()]).optional(),
+      code: z.string().optional(),
+      slug: z.string().optional(),
+      name: z.string().optional(),
+      label: z.string().optional(),
+      category: z.string().nullable().optional(),
+    })
+    .passthrough(),
+]);
+
+export const ambatuMoveGymSchema = z
+  .object({
+    id: z.union([z.string(), z.number()]).transform((v) => String(v)),
+    name: z.string().min(1),
+    address: z.union([z.string(), z.record(z.any())]).nullable().optional(),
+    city: z.string().nullable().optional(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
+    location: z
+      .object({
+        latitude: z.number().min(-90).max(90).nullable().optional(),
+        longitude: z.number().min(-180).max(180).nullable().optional(),
+      })
+      .passthrough()
+      .nullable()
+      .optional(),
+    distance_km: z.number().nonnegative().nullable().optional(),
+    verification_status: z.string().nullable().optional(),
+    opening_hours: z.union([z.string(), z.record(z.any()), z.array(z.any())]).nullable().optional(),
+    price_info: z.union([z.string(), z.record(z.any())]).nullable().optional(),
+    contact: z.union([z.string(), z.record(z.any())]).nullable().optional(),
+    facilities: z.array(ambatuMoveFacilitySchema).optional(),
+    equipment: z.array(z.union([z.string(), z.record(z.any())])).optional(),
+    class_schedule: z.array(z.any()).optional(),
+  })
+  .passthrough();
+
+export const nourishLinkStatusSchema = z
+  .object({
+    linked: z.boolean(),
+  })
+  .passthrough();
+
+export const nourishPlanSchema = z
+  .object({
+    sourceName: z.string().nullable().optional(),
+    version: z.union([z.number(), z.string()]).nullable().optional(),
+    updatedAt: z.string().nullable().optional(),
+    targets: z.record(z.any()).nullable().optional(),
+  })
+  .passthrough();
+
+export const nourishDailyTargetsSchema = z.record(z.any());
+
+export const nourishDailySummarySchema = z
+  .object({
+    date: z.string().optional(),
+    timezone: z.string().optional(),
+    incompleteCount: z.number().int().nonnegative().optional(),
+  })
+  .passthrough();
+
+export const nourishPreferenceSchema = z
+  .object({
+    id: z.union([z.string(), z.number()]).optional(),
+    sugarLimitG: z.number().nonnegative().nullable().optional(),
+    sodiumLimitMg: z.number().nonnegative().nullable().optional(),
+    avoidedIngredients: z.array(z.string()).optional(),
+  })
+  .passthrough();
+
+export const nourishBookingOfferSchema = z
+  .object({
+    recommended: z.boolean().optional(),
+    safetyLevel: z.string().nullable().optional(),
+    safetyNotes: z.union([z.array(z.string()), z.string()]).nullable().optional(),
+    professionals: z.array(z.record(z.any())).optional(),
   })
   .passthrough();

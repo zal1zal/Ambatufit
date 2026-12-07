@@ -1,4 +1,5 @@
 // Barrel re-export for backward compatibility across navigators and tests.
+export { WelcomeScreen } from './WelcomeScreen';
 export { LoginScreen } from './LoginScreen';
 export { HomeScreen } from './HomeScreen';
 export { SymptomAssessmentScreen } from './SymptomAssessmentScreen';
@@ -10,8 +11,11 @@ export { MedicationDetailScreen } from './MedicationDetailScreen';
 export { ProgressScreen } from './ProgressScreen';
 export { ProfileScreen } from './ProfileScreen';
 export { HealthProfileEditScreen } from './HealthProfileEditScreen';
+export { ChangePasswordScreen } from './ChangePasswordScreen';
 export { NutritionScreen } from './NutritionScreen';
 export { GymsScreen } from './GymsScreen';
+export { GymDetailScreen } from './GymDetailScreen';
+export { ServiceStatusScreen } from './ServiceStatusScreen';
 export { ProfessionalsScreen } from './ProfessionalsScreen';
 export { ProfessionalDetailScreen } from './ProfessionalDetailScreen';
 export { BookingScreen } from './BookingScreen';

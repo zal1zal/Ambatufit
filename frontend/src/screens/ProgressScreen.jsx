@@ -12,31 +12,20 @@ import {
   haversineKm,
   openGymInMaps,
 } from '../components/GymMapCard';
+import IconProgress from '../../assets/icon-progress.svg';
+import IconAssessment from '../../assets/icon-assessment.svg';
+import IconGuidance from '../../assets/icon-guidance.svg';
 import {
-  CameraBarcodeScanner,
   Card,
-  ConsentToggle,
-  EvidenceInput,
+  DarkHeroCard,
   FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
   PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
-  SafetyNotice,
-  ScreenShell,
-  ScreenState,
   SecondaryButton,
-  ServiceStatusNotice,
   SimpleTable,
+  StatusBadge,
   TextField,
   TechnicalLabel,
-  cleanWebCitations,
   formatIndonesianDate,
-  formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
 import { useAuth } from '../state/AuthContext';
@@ -312,24 +301,130 @@ export function ProgressScreen({ navigation }) {
       setBusy(false);
     }
   };
+  const parsedTagList = tags
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const toggleSymptomTag = (preset) => {
+    const exists = parsedTagList.some((x) => x.toLowerCase() === preset.toLowerCase());
+    if (exists) {
+      const next = parsedTagList.filter((x) => x.toLowerCase() !== preset.toLowerCase());
+      setTags(next.join(', '));
+    } else {
+      setTags([...parsedTagList, preset].join(', '));
+      setNote((prev) => (prev.trim() ? `${prev.trim()}, ${preset.toLowerCase()}` : preset));
+    }
+  };
+  const latestSafety = summaryData?.latest_safety_level;
+  const safetyBadgeProps =
+    latestSafety === 'urgent'
+      ? { label: 'Darurat / Urgent', variant: 'urgent' }
+      : latestSafety === 'review_recommended'
+        ? { label: 'Perlu Tinjauan', variant: 'warning' }
+        : latestSafety === 'none'
+          ? { label: 'Aman', variant: 'active' }
+          : { label: 'Belum tercatat', variant: 'suggested' };
+
   return (
     <Page
       navigation={navigation}
       route={{ name: 'Progress' }}
-      eyebrow="AMBATUFIT / PERKEMBANGAN HARIAN"
+      eyebrow="AMBATUFIT / HEALTH / LOG"
       title="PERKEMBANGAN"
-      subtitle="Sesuaikan aktivitas harian sesuai kesibukan hari ini & pantau perkembangan Anda"
+      subtitle="Riwayat pencatatan kondisi kesehatan dan aktivitas harian Anda"
     >
-      <Card>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          backgroundColor: tokens.color.surface,
+          borderWidth: 1,
+          borderColor: tokens.color.border,
+          borderRadius: tokens.radius.md,
+          paddingVertical: 10,
+          paddingHorizontal: 14,
+        }}
+      >
+        <Text style={[styles.bodySmall, { color: tokens.color.text, marginTop: 0 }]}>
+          Status keamanan terakhir
+        </Text>
+        <StatusBadge label={safetyBadgeProps.label} variant={safetyBadgeProps.variant} />
+      </View>
+
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {[
+          {
+            icon: IconProgress,
+            value: summaryData?.monitoring_count ?? items.length,
+            label: 'Monitoring',
+          },
+          {
+            icon: IconAssessment,
+            value: summaryData?.assessments_count ?? '—',
+            label: 'Asesmen',
+          },
+          {
+            icon: IconGuidance,
+            value: summaryData?.active_plan_version ? `v${summaryData.active_plan_version}` : '—',
+            label: 'Rencana aktif',
+          },
+        ].map((metric) => {
+          const MetricIcon = metric.icon;
+          const canRenderMetricIcon = typeof MetricIcon === 'function' || typeof MetricIcon === 'string';
+          return (
+            <View
+              key={metric.label}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                backgroundColor: tokens.color.surface,
+                borderWidth: 1,
+                borderColor: tokens.color.border,
+                borderRadius: tokens.radius.md,
+                padding: 10,
+                gap: 4,
+              }}
+            >
+              {canRenderMetricIcon ? (
+                <MetricIcon width={20} height={20} />
+              ) : (
+                <Text style={{ fontSize: 16, color: tokens.color.text }}>▤</Text>
+              )}
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={{
+                  fontFamily: fontFamilies.display,
+                  fontSize: 32,
+                  lineHeight: 36,
+                  color: tokens.color.text,
+                }}
+              >
+                {String(metric.value)}
+              </Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={[styles.bodySmall, { marginTop: 0, fontSize: 12, lineHeight: 16 }]}
+              >
+                {metric.label}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+
+      <Card compact>
         <TechnicalLabel>STREAK & KONSISTENSI MINGGUAN</TechnicalLabel>
-        <Text style={styles.cardTitle}>
-          🔥 {consistency.streak} hari beruntun · {consistency.last7Count}/7 hari aktif minggu ini
+        <Text style={[styles.cardTitle, { marginTop: 0 }]}>
+          {consistency.streak} hari beruntun · {consistency.last7Count}/7 hari aktif minggu ini
         </Text>
         <View
           style={{
-            height: 10,
-            borderRadius: 999,
-            backgroundColor: '#E5E7EB',
+            height: 8,
+            borderRadius: tokens.radius.pill,
+            backgroundColor: tokens.color.grid,
             overflow: 'hidden',
           }}
         >
@@ -341,23 +436,23 @@ export function ProgressScreen({ navigation }) {
             }}
           />
         </View>
-        <Text style={styles.bodySmall}>
+        <Text style={[styles.bodySmall, { marginTop: 0 }]}>
           Konsistensi minggu ini: {consistency.pct}%{' '}
           {consistency.last7Count >= 5
             ? '— luar biasa, pertahankan ritme sehat Anda!'
             : '— catat singkat setiap hari agar AI bisa memantau pola tubuh Anda.'}
         </Text>
       </Card>
-      <Card>
+      <Card compact>
         <TechnicalLabel>QUICK-TRACKER · HIDRASI & TIDUR HARI INI</TechnicalLabel>
-        <Text style={styles.cardTitle}>
-          💧 Air Minum: {waterGlasses} / 8 gelas ({Math.min(100, Math.round((waterGlasses / 8) * 100))}%)
+        <Text style={[styles.cardTitle, { marginTop: 0 }]}>
+          Air Minum: {waterGlasses} / 8 gelas ({Math.min(100, Math.round((waterGlasses / 8) * 100))}%)
         </Text>
         <View
           style={{
             height: 8,
-            borderRadius: 999,
-            backgroundColor: '#E5E7EB',
+            borderRadius: tokens.radius.pill,
+            backgroundColor: tokens.color.grid,
             overflow: 'hidden',
           }}
         >
@@ -365,7 +460,7 @@ export function ProgressScreen({ navigation }) {
             style={{
               width: `${Math.min(100, Math.round((waterGlasses / 8) * 100))}%`,
               height: '100%',
-              backgroundColor: '#2563EB',
+              backgroundColor: tokens.color.accent,
             }}
           />
         </View>
@@ -378,14 +473,16 @@ export function ProgressScreen({ navigation }) {
           <PrimaryButton
             title="+ 1 Gelas"
             onPress={() => setWaterGlasses((g) => Math.min(16, g + 1))}
+            style={{ flex: 1 }}
           />
         </View>
-        <Text style={styles.label}>😴 Durasi tidur semalam</Text>
+        <Text style={styles.label}>Durasi tidur semalam</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {SLEEP_OPTIONS.map((opt) => (
-            <SecondaryButton
+            <StatusBadge
               key={opt.key}
-              title={sleepChoice === opt.key ? `✓ ${opt.label}` : opt.label}
+              label={sleepChoice === opt.key ? `✓ ${opt.label}` : opt.label}
+              variant={sleepChoice === opt.key ? 'tagSelected' : 'tagAvailable'}
               onPress={() => setSleepChoice((cur) => (cur === opt.key ? '' : opt.key))}
             />
           ))}
@@ -452,7 +549,7 @@ export function ProgressScreen({ navigation }) {
                   style={{
                     fontFamily: fontFamilies.bodySemiBold,
                     fontSize: 12,
-                    color: active ? '#111827' : tokens.color.textOnDark,
+                    color: active ? tokens.color.textOnPrimary : tokens.color.textOnDark,
                   }}
                 >
                   {m.label}
@@ -524,20 +621,19 @@ export function ProgressScreen({ navigation }) {
             {summaryData.active_plan_version ? ` · Rencana aktif ke-${summaryData.active_plan_version}` : ''}
           </Text>
         ) : null}
-        <Text style={styles.bodySmall}>Pilih cepat atau tulis langsung di kolom bawah:</Text>
+        <Text style={styles.bodySmall}>Pilih cepat tag gejala (ketuk untuk tambah/hapus):</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 4 }}>
-          {['Kondisi membaik', 'Tidur nyenyak', 'Nafsu makan baik', 'Masih pusing', 'Masih batuk', 'Masih demam'].map((preset) => (
-            <Pressable
-              key={preset}
-              onPress={() => {
-                setNote((prev) => (prev.trim() ? `${prev.trim()}, ${preset.toLowerCase()}` : preset));
-                setTags((prev) => (prev.trim() ? `${prev.trim()}, ${preset}` : preset));
-              }}
-              style={[styles.option, { minHeight: 38, paddingVertical: 6, paddingHorizontal: 10 }]}
-            >
-              <Text style={styles.bodySmall}>+ {preset}</Text>
-            </Pressable>
-          ))}
+          {['Kondisi membaik', 'Tidur nyenyak', 'Nafsu makan baik', 'Masih pusing', 'Masih batuk', 'Masih demam'].map((preset) => {
+            const isSelected = parsedTagList.some((x) => x.toLowerCase() === preset.toLowerCase());
+            return (
+              <StatusBadge
+                key={preset}
+                label={isSelected ? `${preset} ×` : `+ ${preset}`}
+                variant={isSelected ? 'tagSelected' : 'tagAvailable'}
+                onPress={() => toggleSymptomTag(preset)}
+              />
+            );
+          })}
         </View>
         <TextField
           label="Catatan kondisi harian"

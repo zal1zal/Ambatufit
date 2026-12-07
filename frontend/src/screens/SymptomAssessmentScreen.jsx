@@ -407,6 +407,8 @@ export function SymptomAssessmentScreen({ navigation }) {
           ].map(([val, label]) => (
             <SecondaryButton
               key={val}
+              selected={duration === val}
+              style={{ width: undefined, minHeight: 44 }}
               title={duration === val ? `✓ ${label}` : label}
               onPress={() => setDuration(val)}
             />
@@ -417,6 +419,8 @@ export function SymptomAssessmentScreen({ navigation }) {
           {['Ringan', 'Sedang', 'Berat'].map((lvl) => (
             <SecondaryButton
               key={lvl}
+              selected={severity === lvl}
+              style={{ width: undefined, minHeight: 44 }}
               title={severity === lvl ? `✓ ${lvl}` : lvl}
               onPress={() => setSeverity((cur) => (cur === lvl ? '' : lvl))}
             />

@@ -1,10 +1,20 @@
 import React, { useMemo } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Rect, Text as SvgText } from 'react-native-svg';
-import { Card, TechnicalLabel } from './UI';
-import { SecondaryButton } from './SecondaryButton';
+import { Card, SecondaryButton, TechnicalLabel } from './UI';
 import { tokens } from '../theme/tokens';
 import { fontFamilies } from '../theme/fonts';
+
+export function formatGymAddressText(address, fallbackCity = '') {
+  if (typeof address === 'string' && address.trim()) return address;
+  if (address && typeof address === 'object') {
+    const parts = [address.street, address.city, address.region, address.country].filter(
+      (v) => typeof v === 'string' && v.trim(),
+    );
+    if (parts.length) return parts.join(', ');
+  }
+  return fallbackCity || 'Alamat tidak tersedia';
+}
 
 export function haversineKm(lat1, lng1, lat2, lng2) {
   if (
@@ -66,7 +76,8 @@ export function buildMapsUrl(gym) {
       `${gym.latitude},${gym.longitude}`,
     )}`;
   }
-  const q = [gym.name, gym.address].filter(Boolean).join(', ');
+  const addrText = formatGymAddressText(gym.address, gym.city);
+  const q = [gym.name, addrText !== 'Alamat tidak tersedia' ? addrText : ''].filter(Boolean).join(', ');
   return q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : '';
 }
 
@@ -269,7 +280,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
               color: tokens.color.textMuted,
             }}
           >
-            {active.address || 'Alamat tidak tersedia'}
+            {formatGymAddressText(active.address, active.city)}
           </Text>
           {activeDist !== null ? (
             <Text

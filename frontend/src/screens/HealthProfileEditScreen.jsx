@@ -253,6 +253,8 @@ export function HealthProfileEditScreen({ navigation, route }) {
           ].map(([val, lbl]) => (
             <SecondaryButton
               key={val}
+              selected={dailyActivity === val}
+              style={{ width: undefined, minHeight: 44 }}
               title={dailyActivity === val ? `✓ ${lbl}` : lbl}
               onPress={() => setDailyActivity((cur) => (cur === val ? '' : val))}
             />
@@ -267,6 +269,8 @@ export function HealthProfileEditScreen({ navigation, route }) {
           ].map(([val, lbl]) => (
             <SecondaryButton
               key={val}
+              selected={preferredIntensity === val}
+              style={{ width: undefined, minHeight: 44 }}
               title={preferredIntensity === val ? `✓ ${lbl}` : lbl}
               onPress={() => setPreferredIntensity((cur) => (cur === val ? '' : val))}
             />
@@ -282,6 +286,8 @@ export function HealthProfileEditScreen({ navigation, route }) {
           ].map((preset) => (
             <SecondaryButton
               key={preset}
+              selected={busyHours === preset}
+              style={{ width: undefined, minHeight: 44 }}
               title={busyHours === preset ? `✓ ${preset}` : preset}
               onPress={() => setBusyHours(preset)}
             />
@@ -303,6 +309,8 @@ export function HealthProfileEditScreen({ navigation, route }) {
           ].map(([val, lbl]) => (
             <SecondaryButton
               key={val}
+              selected={workoutTime === val}
+              style={{ width: undefined, minHeight: 44 }}
               title={workoutTime === val ? `✓ ${lbl}` : lbl}
               onPress={() => setWorkoutTime((cur) => (cur === val ? '' : val))}
             />
@@ -313,6 +321,8 @@ export function HealthProfileEditScreen({ navigation, route }) {
           {['22.00 – 06.00', '23.00 – 06.30', '00.00 – 07.00'].map((preset) => (
             <SecondaryButton
               key={preset}
+              selected={sleepWindow === preset}
+              style={{ width: undefined, minHeight: 44 }}
               title={sleepWindow === preset ? `✓ ${preset}` : preset}
               onPress={() => setSleepWindow(preset)}
             />
@@ -349,8 +359,25 @@ export function HealthProfileEditScreen({ navigation, route }) {
         ['muscle_gain', 'Meningkatkan massa otot'],
       ].map(([v, l]) => (
         <Pressable key={v} onPress={() => setGoal(v)}>
-          <Card style={goal === v ? { borderColor: tokens.color.text } : {}}>
-            <Text style={styles.body}>
+          <Card
+            compact
+            style={
+              goal === v
+                ? {
+                    backgroundColor: tokens.color.primary,
+                    borderColor: tokens.color.text,
+                    borderWidth: 2,
+                  }
+                : null
+            }
+          >
+            <Text
+              style={[
+                styles.body,
+                { marginTop: 0 },
+                goal === v && { fontFamily: fontFamilies.bodySemiBold, color: tokens.color.textOnPrimary },
+              ]}
+            >
               {l}
               {goal === v ? '  ✓' : ''}
             </Text>
@@ -364,8 +391,25 @@ export function HealthProfileEditScreen({ navigation, route }) {
         ['unknown', 'Tidak ingin menyebutkan'],
       ].map(([v, l]) => (
         <Pressable key={v} onPress={() => setSex(v)}>
-          <Card style={sex === v ? { borderColor: tokens.color.text } : {}}>
-            <Text style={styles.body}>
+          <Card
+            compact
+            style={
+              sex === v
+                ? {
+                    backgroundColor: tokens.color.primary,
+                    borderColor: tokens.color.text,
+                    borderWidth: 2,
+                  }
+                : null
+            }
+          >
+            <Text
+              style={[
+                styles.body,
+                { marginTop: 0 },
+                sex === v && { fontFamily: fontFamilies.bodySemiBold, color: tokens.color.textOnPrimary },
+              ]}
+            >
               {l}
               {sex === v ? '  ✓' : ''}
             </Text>
@@ -382,8 +426,28 @@ export function HealthProfileEditScreen({ navigation, route }) {
         ['vegetarian', 'Vegetarian'],
       ].map(([v, l]) => (
         <Pressable key={v} onPress={() => toggleItem(setDietaryPrefs, v)}>
-          <Card style={dietaryPrefs.includes(v) ? { borderColor: tokens.color.text } : {}}>
-            <Text style={styles.body}>
+          <Card
+            compact
+            style={
+              dietaryPrefs.includes(v)
+                ? {
+                    backgroundColor: tokens.color.primary,
+                    borderColor: tokens.color.text,
+                    borderWidth: 2,
+                  }
+                : null
+            }
+          >
+            <Text
+              style={[
+                styles.body,
+                { marginTop: 0 },
+                dietaryPrefs.includes(v) && {
+                  fontFamily: fontFamilies.bodySemiBold,
+                  color: tokens.color.textOnPrimary,
+                },
+              ]}
+            >
               {l}
               {dietaryPrefs.includes(v) ? '  ✓' : ''}
             </Text>
@@ -399,8 +463,28 @@ export function HealthProfileEditScreen({ navigation, route }) {
         ['yoga', 'Yoga / Peregangan'],
       ].map(([v, l]) => (
         <Pressable key={v} onPress={() => toggleItem(setActivityPrefs, v)}>
-          <Card style={activityPrefs.includes(v) ? { borderColor: tokens.color.text } : {}}>
-            <Text style={styles.body}>
+          <Card
+            compact
+            style={
+              activityPrefs.includes(v)
+                ? {
+                    backgroundColor: tokens.color.primary,
+                    borderColor: tokens.color.text,
+                    borderWidth: 2,
+                  }
+                : null
+            }
+          >
+            <Text
+              style={[
+                styles.body,
+                { marginTop: 0 },
+                activityPrefs.includes(v) && {
+                  fontFamily: fontFamilies.bodySemiBold,
+                  color: tokens.color.textOnPrimary,
+                },
+              ]}
+            >
               {l}
               {activityPrefs.includes(v) ? '  ✓' : ''}
             </Text>
@@ -415,8 +499,28 @@ export function HealthProfileEditScreen({ navigation, route }) {
         ['hypertension', 'Hipertensi'],
       ].map(([v, l]) => (
         <Pressable key={v} onPress={() => toggleItem(setKnownConditions, v)}>
-          <Card style={knownConditions.includes(v) ? { borderColor: tokens.color.text } : {}}>
-            <Text style={styles.body}>
+          <Card
+            compact
+            style={
+              knownConditions.includes(v)
+                ? {
+                    backgroundColor: tokens.color.primary,
+                    borderColor: tokens.color.text,
+                    borderWidth: 2,
+                  }
+                : null
+            }
+          >
+            <Text
+              style={[
+                styles.body,
+                { marginTop: 0 },
+                knownConditions.includes(v) && {
+                  fontFamily: fontFamilies.bodySemiBold,
+                  color: tokens.color.textOnPrimary,
+                },
+              ]}
+            >
               {l}
               {knownConditions.includes(v) ? '  ✓' : ''}
             </Text>

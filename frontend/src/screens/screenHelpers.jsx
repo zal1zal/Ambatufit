@@ -114,6 +114,7 @@ export function DataState({ loading, error, reload, empty, title = 'Data belum t
   if (error)
     return (
       <ScreenState
+        tone="danger"
         title="Layanan tidak tersedia"
         message={error}
         action="Coba lagi"
@@ -125,7 +126,7 @@ export function DataState({ loading, error, reload, empty, title = 'Data belum t
 }
 export function NavActions({ navigation }) {
   return (
-    <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+    <View style={{ flexDirection: 'row', gap: 12, marginTop: 12, marginBottom: 6 }}>
       <BackButton navigation={navigation} />
       <HomeButton navigation={navigation} />
     </View>
@@ -135,8 +136,11 @@ export function Page({ navigation, route, eyebrow, title, subtitle, children }) 
   const tab = ['Home', 'SymptomAssessment', 'Guidance', 'Progress', 'Profile'].includes(route.name);
   return (
     <ScreenShell>
-      <TechnicalLabel>{eyebrow || `AMBATUFIT / ${route.name.toUpperCase()}`}</TechnicalLabel>
-      <PageTitle title={title || route.name} subtitle={subtitle} />
+      <PageTitle
+        eyebrow={eyebrow || `AMBATUFIT / ${route.name.toUpperCase()}`}
+        title={title || route.name}
+        subtitle={subtitle}
+      />
       {children}
       {!tab && <NavActions navigation={navigation} />}
     </ScreenShell>

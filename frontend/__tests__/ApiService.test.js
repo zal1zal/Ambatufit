@@ -1,5 +1,6 @@
 import { ApiService } from '../src/services/ApiService';
 import { AuthSession } from '../src/services/AuthSession';
+import { ApiError, userMessage } from '../src/services/apiErrors';
 jest.mock('../src/services/AuthSession', () => ({
   AuthSession: { getToken: () => null, set: jest.fn(), clear: jest.fn() },
 }));
@@ -67,4 +68,148 @@ test('integration sends user bearer and handles 401 as session expiry', async ()
   await expect(ApiService.integration.nutritionFoods()).rejects.toMatchObject({ status: 401 });
   expect(global.fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer synthetic-token');
   expect(AuthSession.clear).toHaveBeenCalled();
+});
+
+test('AmbatuMove API fetches facilities, gyms with filters, and gym detail using envelope', async () => {
+  global.fetch
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({ data: [{ id: 'shower', label: 'Shower', category: 'amenity' }], meta: { request_id: 'm1' } }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({
+        data: [
+          {
+            id: 'g1',
+            name: 'Ambatu Strength',
+            address: { street: 'Jl. Sudirman', city: 'Bandung' },
+            location: { latitude: -6.895, longitude: 107.605 },
+            verification_status: 'verified',
+          },
+        ],
+        meta: { request_id: 'm2', pagination: { limit: 10, offset: 0, total: 1, has_more: false } },
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({
+        data: { id: 'g1', name: 'Ambatu Strength', opening_hours: { monday: '06:00-22:00' } },
+        meta: { request_id: 'm3' },
+      }),
+    });
+
+  const fac = await ApiService.move.facilities();
+  expect(fac.data).toHaveLength(1);
+  expect(global.fetch.mock.calls[0][0]).toContain('https://nizdri.stei.fun/api/v1/facilities');
+  expect(global.fetch.mock.calls[0][1].headers.Authorization).toBeUndefined();
+
+  const gyms = await ApiService.move.gyms({ q: 'Sudirman', radius_km: 5, verification_status: 'verified' });
+  expect(gyms.data[0].id).toBe('g1');
+  expect(global.fetch.mock.calls[1][0]).toContain('/gyms?');
+  expect(global.fetch.mock.calls[1][0]).toContain('q=Sudirman');
+
+  const detail = await ApiService.move.gymDetail('g1');
+  expect(detail.data.opening_hours.monday).toBe('06:00-22:00');
+  expect(global.fetch.mock.calls[2][0]).toContain('/gyms/g1');
+});
+
+test('AmbatuNourish API enforces env config and calls linked/plan/summary/booking-offer endpoints', async () => {
+  process.env.EXPO_PUBLIC_NOURISH_API_BASE_URL = 'disabled';
+  expect(ApiService.nourish.isConfigured()).toBe(false);
+  await expect(ApiService.nourish.linkStatus()).rejects.toMatchObject({ code: 'not_configured' });
+
+  process.env.EXPO_PUBLIC_NOURISH_API_BASE_URL = 'https://nourish.example.invalid';
+  AuthSession.getToken = () => 'nourish-token';
+  expect(ApiService.nourish.isConfigured()).toBe(true);
+
+  global.fetch
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({ linked: true }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({
+        date: '2026-12-07',
+        timezone: 'Asia/Jakarta',
+        incompleteCount: 2,
+        totals: { caloriesKcal: 1420 },
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({
+        recommended: true,
+        safetyLevel: 'review_recommended',
+        safetyNotes: ['Konsultasikan target natrium.'],
+        professionals: [{ id: 'pro-1', display_name: 'Dr. Gizi' }],
+      }),
+    });
+
+  const status = await ApiService.nourish.linkStatus();
+  expect(status.linked).toBe(true);
+  expect(global.fetch.mock.calls[0][0]).toBe('https://nourish.example.invalid/api/v1/auth/ambatufit');
+  expect(global.fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer nourish-token');
+
+  const summary = await ApiService.nourish.dailySummary('2026-12-07', 'Asia/Jakarta');
+  expect(summary.incompleteCount).toBe(2);
+  expect(global.fetch.mock.calls[1][0]).toContain(
+    '/api/v1/consumption/daily-summary?date=2026-12-07&timezone=Asia%2FJakarta',
+  );
+
+  const offer = await ApiService.nourish.bookingOffer();
+  expect(offer.recommended).toBe(true);
+  expect(offer.safetyLevel).toBe('review_recommended');
+
+  delete process.env.EXPO_PUBLIC_NOURISH_API_BASE_URL;
+});
+
+test('userMessage provides uniform Indonesian messages for 404, 409, 422, 429, 500, and 503', () => {
+  expect(userMessage(new ApiError({ status: 404 }))).toContain('tidak ditemukan');
+  expect(userMessage(new ApiError({ status: 409 }))).toContain('tidak lagi tersedia');
+  expect(userMessage(new ApiError({ status: 422 }))).toContain('Periksa kembali');
+  expect(userMessage(new ApiError({ status: 429 }))).toContain('Terlalu banyak');
+  expect(userMessage(new ApiError({ status: 500 }))).toContain('kendala pada server');
+  expect(userMessage(new ApiError({ status: 503 }))).toContain('tidak tersedia');
+});
+
+test('knowledge.sources validates GET /knowledge/sources and nourish.nutritionPlan handles null', async () => {
+  global.fetch
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({
+        items: [{ source_id: 'SRC-01', title: 'Kemenkes RI', verification_status: 'verified' }],
+        total: 1,
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => null,
+    });
+
+  const sources = await ApiService.knowledge.sources();
+  expect(sources.items[0].source_id).toBe('SRC-01');
+  expect(global.fetch.mock.calls[0][0]).toContain('/knowledge/sources');
+
+  process.env.EXPO_PUBLIC_NOURISH_API_BASE_URL = 'https://nourish.example.invalid';
+  const plan = await ApiService.nourish.nutritionPlan();
+  expect(plan).toBeNull();
+  delete process.env.EXPO_PUBLIC_NOURISH_API_BASE_URL;
 });

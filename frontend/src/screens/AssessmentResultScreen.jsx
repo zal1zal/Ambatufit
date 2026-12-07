@@ -13,30 +13,12 @@ import {
   openGymInMaps,
 } from '../components/GymMapCard';
 import {
-  CameraBarcodeScanner,
   Card,
-  ConsentToggle,
-  EvidenceInput,
-  FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
+  DarkHeroCard,
   PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
   SafetyNotice,
-  ScreenShell,
-  ScreenState,
   SecondaryButton,
-  ServiceStatusNotice,
-  SimpleTable,
-  TextField,
   TechnicalLabel,
-  cleanWebCitations,
-  formatIndonesianDate,
-  formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
 import { useAuth } from '../state/AuthContext';
@@ -71,7 +53,11 @@ export function AssessmentResultScreen({ navigation, route }) {
     <Page
       navigation={navigation}
       route={route}
-      eyebrow="AMBATUFIT / ASSESSMENT / RESULT"
+      eyebrow={
+        status === 'safety_alert' || a?.safety?.level === 'urgent'
+          ? 'AMBATUFIT / PERINGATAN DARURAT'
+          : 'AMBATUFIT / HASIL PENILAIAN'
+      }
       title="HASIL PENILAIAN"
       subtitle="Ringkasan yang tersimpan pada akun Anda"
     >
@@ -116,16 +102,16 @@ export function AssessmentResultScreen({ navigation, route }) {
             ))}
             <Text style={styles.bodySmall}>{a.disclaimer || t('assessment.disclaimer')}</Text>
           </Card>
-          <Card>
-            <TechnicalLabel>UNDANGAN KONSULTASI KONTEKSTUAL</TechnicalLabel>
-            <Text style={styles.cardTitle}>
+          <DarkHeroCard>
+            <TechnicalLabel dark>UNDANGAN KONSULTASI KONTEKSTUAL</TechnicalLabel>
+            <Text style={[styles.cardTitle, { color: tokens.color.textOnDark, marginTop: 0 }]}>
               {status === 'safety_alert' || a.safety?.level === 'urgent'
                 ? 'Tindak lanjut medis setelah penanganan darurat'
                 : a.safety?.level === 'review_recommended' || status === 'model_unavailable'
                   ? 'Disarankan konsultasi dengan tenaga profesional'
                   : 'Diskusikan keluhan Anda bersama tenaga profesional'}
             </Text>
-            <Text style={styles.bodySmall}>
+            <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark, marginTop: 0 }]}>
               {status === 'safety_alert' || a.safety?.level === 'urgent'
                 ? 'Utamakan layanan gawat darurat terlebih dahulu. Setelah kondisi darurat tertangani, Anda dapat menjadwalkan tindak lanjut dengan dokter pada direktori AmbatuFit.'
                 : a.safety?.level === 'review_recommended'
@@ -134,40 +120,65 @@ export function AssessmentResultScreen({ navigation, route }) {
                     ? 'Karena layanan penilaian otomatis sedang tidak tersedia, Anda dapat langsung berkonsultasi dengan dokter atau ahli gizi dan membagikan ringkasan keluhan ini atas persetujuan Anda.'
                     : 'Bila keluhan berlangsung lebih dari 3 hari atau Anda membutuhkan panduan nutrisi dan pemulihan terarah, jadwalkan sesi dengan dokter atau ahli gizi.'}
             </Text>
-            {status !== 'safety_alert' ? (
-              <PrimaryButton
-                title="Cari Tenaga Profesional"
-                onPress={() =>
-                  navigation.navigate(ROUTES.Professionals, {
-                    assessment_id: id,
-                    specialty: 'doctor',
-                  })
-                }
-              />
-            ) : (
+            <View style={{ gap: 8, marginTop: 4 }}>
+              {status !== 'safety_alert' ? (
+                <PrimaryButton
+                  title="Cari Tenaga Profesional"
+                  onPress={() =>
+                    navigation.navigate(ROUTES.Professionals, {
+                      assessment_id: id,
+                      specialty: 'doctor',
+                    })
+                  }
+                />
+              ) : (
+                <SecondaryButton
+                  title="Konsultasi Dokter Lanjutan"
+                  onPress={() =>
+                    navigation.navigate(ROUTES.Professionals, {
+                      assessment_id: id,
+                      specialty: 'doctor',
+                    })
+                  }
+                />
+              )}
               <SecondaryButton
-                title="Konsultasi Dokter Lanjutan"
+                title="Konsultasi Ahli Gizi"
                 onPress={() =>
                   navigation.navigate(ROUTES.Professionals, {
                     assessment_id: id,
-                    specialty: 'doctor',
+                    specialty: 'dietitian',
                   })
                 }
               />
-            )}
-            <SecondaryButton
-              title="Konsultasi Ahli Gizi"
-              onPress={() =>
-                navigation.navigate(ROUTES.Professionals, {
-                  assessment_id: id,
-                  specialty: 'dietitian',
-                })
-              }
-            />
-          </Card>
-          <SecondaryButton
-            title="Informasi Obat & Keamanan"
+            </View>
+          </DarkHeroCard>
+          <Pressable
+            accessibilityRole="button"
             onPress={() => navigation.navigate(ROUTES.Medications, { assessment_id: id })}
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingVertical: 14,
+              paddingHorizontal: 14,
+              borderRadius: tokens.radius.md,
+              borderWidth: 1,
+              borderColor: tokens.color.accent,
+              backgroundColor: pressed ? tokens.color.grid : tokens.color.accentBackground,
+            })}
+          >
+            <Text style={[styles.bodySmall, { color: tokens.color.text, marginTop: 0 }]}>
+              Informasi Obat / katalog edukatif
+            </Text>
+            <Text style={{ fontSize: 18, color: tokens.color.accent, fontFamily: fontFamilies.bodySemiBold }}>
+              ›
+            </Text>
+          </Pressable>
+          <SafetyNotice
+            level="info"
+            title="BATAS INFORMASI / EDUKATIF"
+            message={a.disclaimer || t('assessment.disclaimer')}
           />
           <SecondaryButton
             title="Lihat riwayat"

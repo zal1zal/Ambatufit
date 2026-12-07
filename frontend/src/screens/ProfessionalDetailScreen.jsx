@@ -101,7 +101,7 @@ export function ProfessionalDetailScreen({ navigation, route }) {
                   borderRadius: tokens.radius.md,
                   borderWidth: isSelected ? 2 : 1,
                   borderColor: isSelected ? tokens.color.text : tokens.color.border,
-                  backgroundColor: isSelected ? tokens.color.warningBackground : tokens.color.surface,
+                  backgroundColor: isSelected ? tokens.color.primary : tokens.color.surface,
                   padding: 12,
                   justifyContent: 'space-between',
                   gap: 4,

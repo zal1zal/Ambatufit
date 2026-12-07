@@ -13,30 +13,11 @@ import {
   openGymInMaps,
 } from '../components/GymMapCard';
 import {
-  CameraBarcodeScanner,
   Card,
-  ConsentToggle,
-  EvidenceInput,
-  FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
-  PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
-  SafetyNotice,
-  ScreenShell,
-  ScreenState,
   SecondaryButton,
-  ServiceStatusNotice,
-  SimpleTable,
+  StatusBadge,
   TextField,
   TechnicalLabel,
-  cleanWebCitations,
-  formatIndonesianDate,
-  formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
 import { useAuth } from '../state/AuthContext';
@@ -87,29 +68,30 @@ export function DiseaseSearchScreen({ navigation, route }) {
       route={route || { name: ROUTES.DiseaseSearch }}
       eyebrow="AMBATUFIT / KAMUS PENYAKIT"
       title="PENCARIAN PENYAKIT"
-      subtitle="Cari nama penyakit, keluhan yang mirip, sinonim, atau istilah awam"
+      subtitle="Cari nama penyakit, keluhan yang mirip, sinonim, atau kode ICD"
     >
-      <SafetyNotice
-        level="review_recommended"
-        message="Pencarian ini bersifat edukasi kesehatan dan bukan pengganti pemeriksaan dokter."
+      <TextField
+        label="Nama penyakit atau keluhan"
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Contoh: darah tinggi, kencing manis, pusing, maag, J45"
       />
-      <Card>
-        <TextField
-          label="Nama penyakit atau keluhan"
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Contoh: darah tinggi, kencing manis, pusing, maag, J45"
-        />
-        <SecondaryButton title="Cari Penyakit" onPress={() => runSearch()} />
-        {data?.corrected_query ? (
-          <Text style={styles.bodySmall}>Menampilkan hasil terdekat untuk: {data.corrected_query}</Text>
-        ) : null}
-        {data?.ambiguous && (data?.suggestions || []).length > 0 ? (
-          <Text style={styles.bodySmall}>
-            Mungkin maksud Anda: {data.suggestions.join(', ')}
-          </Text>
-        ) : null}
-      </Card>
+      <SecondaryButton title="Cari Penyakit" onPress={() => runSearch()} />
+      {data?.corrected_query ? (
+        <Text style={styles.bodySmall}>Menampilkan hasil terdekat untuk: {data.corrected_query}</Text>
+      ) : null}
+      {data?.ambiguous && (data?.suggestions || []).length > 0 ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {data.suggestions.map((s, idx) => (
+            <StatusBadge
+              key={`sug-${idx}`}
+              label={s}
+              variant="suggested"
+              onPress={() => setQuery(s)}
+            />
+          ))}
+        </View>
+      ) : null}
       <DataState
         loading={loading}
         error={error}
@@ -119,18 +101,38 @@ export function DiseaseSearchScreen({ navigation, route }) {
       {items.map((d) => (
         <Pressable
           key={d.id}
+          accessibilityRole="button"
           onPress={() => navigation.navigate(ROUTES.DiseaseDetail, { disease_id: d.id })}
         >
-          <Card>
-            <TechnicalLabel>
-              {d.icd_code ? `KODE ICD-10: ${d.icd_code}` : 'REFERENSI PENYAKIT'}
-            </TechnicalLabel>
-            <Text style={styles.cardTitle}>{d.indonesian_name || d.canonical_name}</Text>
-            <Text style={styles.bodySmall}>{d.short_description || d.english_name}</Text>
+          <Card compact>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <StatusBadge
+                label={d.icd_code ? `KODE ICD-10: ${d.icd_code}` : 'REFERENSI PENYAKIT'}
+                variant="info"
+              />
+              <Text style={{ fontSize: 18, color: tokens.color.accent, fontFamily: fontFamilies.bodySemiBold }}>
+                ›
+              </Text>
+            </View>
+            <Text style={[styles.cardTitle, { marginTop: 0 }]}>{d.indonesian_name || d.canonical_name}</Text>
+            <Text style={[styles.bodySmall, { marginTop: 0 }]}>{d.short_description || d.english_name}</Text>
             {(d.matched_aliases || []).length > 0 && (
-              <Text style={styles.bodySmall}>Istilah terkait: {d.matched_aliases.join(' · ')}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                {d.matched_aliases.map((alias, idx) => (
+                  <StatusBadge key={`${d.id}-a${idx}`} label={alias} variant="suggested" />
+                ))}
+              </View>
             )}
-            <Text style={styles.link}>Lihat penjelasan lengkap ›</Text>
+            <Text
+              style={{
+                fontFamily: fontFamilies.bodySemiBold,
+                fontSize: 13,
+                color: tokens.color.accent,
+                marginTop: 4,
+              }}
+            >
+              Lihat detail ›
+            </Text>
           </Card>
         </Pressable>
       ))}

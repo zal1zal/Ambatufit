@@ -13,30 +13,15 @@ import {
   openGymInMaps,
 } from '../components/GymMapCard';
 import {
-  CameraBarcodeScanner,
   Card,
-  ConsentToggle,
-  EvidenceInput,
   FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
   PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
-  SafetyNotice,
-  ScreenShell,
   ScreenState,
   SecondaryButton,
-  ServiceStatusNotice,
-  SimpleTable,
+  StatusBadge,
   TextField,
   TechnicalLabel,
   cleanWebCitations,
-  formatIndonesianDate,
-  formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
 import { useAuth } from '../state/AuthContext';
@@ -124,7 +109,15 @@ export function AssistantChatScreen({ navigation, route }) {
       }
       const turn = await ApiService.conversations.sendMessage(cid, text);
       setInput('');
-      setMessages((prev) => [...prev, turn.user_message, turn.assistant_message]);
+      const assistantWithEntities = {
+        ...turn.assistant_message,
+        suggested_entities:
+          Array.isArray(turn.assistant_message?.suggested_entities) &&
+          turn.assistant_message.suggested_entities.length > 0
+            ? turn.assistant_message.suggested_entities
+            : turn.suggested_entities || [],
+      };
+      setMessages((prev) => [...prev, turn.user_message, assistantWithEntities]);
       convList.reload();
     } catch (e) {
       setError(getError(e));
@@ -233,27 +226,107 @@ export function AssistantChatScreen({ navigation, route }) {
 
       {messages.map((m) => {
         const webRefs = cleanWebCitations(m.citations);
+        const isUser = m.role === 'user';
+        const isSafetyAlert = Boolean(m.safety_alert);
+        const suggestedEntities = Array.isArray(m.suggested_entities) ? m.suggested_entities : [];
         return (
-          <Card key={m.id} dark={m.role === 'user'}>
-            <TechnicalLabel dark={m.role === 'user'}>
-              {m.role === 'user' ? 'PERTANYAAN ANDA' : 'JAWABAN ASISTEN'}
-            </TechnicalLabel>
-            {m.safety_alert ? (
-              <SafetyNotice level="urgent" message={m.content} />
-            ) : (
-              <FormattedText text={m.content} dark={m.role === 'user'} />
-            )}
+          <View
+            key={m.id}
+            style={[
+              {
+                borderRadius: tokens.radius.md,
+                padding: 14,
+                gap: 8,
+                elevation: 0,
+              },
+              isUser
+                ? {
+                    backgroundColor: tokens.color.surfaceDark,
+                    marginLeft: 24,
+                  }
+                : isSafetyAlert
+                  ? {
+                      backgroundColor: tokens.color.dangerBackground,
+                      borderLeftWidth: tokens.borderWidth.safetyRail,
+                      borderLeftColor: tokens.color.danger,
+                      borderTopWidth: 0,
+                      borderRightWidth: 0,
+                      borderBottomWidth: 0,
+                      marginRight: 12,
+                    }
+                  : {
+                      backgroundColor: tokens.color.surface,
+                      borderWidth: 1,
+                      borderColor: tokens.color.border,
+                      marginRight: 12,
+                    },
+            ]}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <TechnicalLabel
+                dark={isUser}
+                style={isSafetyAlert ? { color: tokens.color.danger } : null}
+              >
+                {isUser
+                  ? 'PERTANYAAN ANDA'
+                  : isSafetyAlert
+                    ? 'PERINGATAN KEAMANAN'
+                    : 'JAWABAN ASISTEN'}
+              </TechnicalLabel>
+              {isSafetyAlert ? <StatusBadge label="Urgent" variant="urgent" /> : null}
+            </View>
+            <FormattedText text={m.content} dark={isUser} />
             {webRefs.length > 0 && (
-              <View style={{ marginTop: 10, gap: 4 }}>
-                <TechnicalLabel dark={m.role === 'user'}>REFERENSI INTERNET</TechnicalLabel>
+              <View style={{ marginTop: 4, gap: 6 }}>
+                <TechnicalLabel dark={isUser}>REFERENSI INTERNET</TechnicalLabel>
                 {webRefs.map((cit, idx) => (
-                  <Text key={`${m.id}-c${idx}`} style={styles.bodySmall}>
-                    • Sumber Internet: {cit.title} — {cit.url}
-                  </Text>
+                  <View
+                    key={`${m.id}-c${idx}`}
+                    style={{
+                      paddingVertical: 6,
+                      paddingHorizontal: 10,
+                      borderRadius: tokens.radius.sm,
+                      backgroundColor: tokens.color.accentBackground,
+                    }}
+                  >
+                    <Text style={[styles.bodySmall, { color: tokens.color.accent, marginTop: 0 }]}>
+                      • Sumber Internet: {cit.title} — {cit.url}
+                    </Text>
+                  </View>
                 ))}
               </View>
             )}
-          </Card>
+            {suggestedEntities.length > 0 && (
+              <View style={{ marginTop: 4, gap: 6 }}>
+                <TechnicalLabel dark={isUser}>TOPIK TERKAIT</TechnicalLabel>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {suggestedEntities.map((ent, idx) => {
+                    const label =
+                      typeof ent === 'string'
+                        ? ent
+                        : ent?.label || ent?.name || ent?.indonesian_name || ent?.canonical_name || '';
+                    if (!label) return null;
+                    return (
+                      <StatusBadge
+                        key={`${m.id}-e${idx}`}
+                        label={label}
+                        variant="suggested"
+                        onPress={() => {
+                          if (ent?.type === 'disease' && ent?.id) {
+                            navigation.navigate(ROUTES.DiseaseDetail, { disease_id: ent.id });
+                          } else if (ent?.type === 'medication' && ent?.id) {
+                            navigation.navigate(ROUTES.MedicationDetail, { medication_id: ent.id });
+                          } else {
+                            setInput(`Jelaskan lebih lanjut tentang ${label}`);
+                          }
+                        }}
+                      />
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+          </View>
         );
       })}
 

@@ -1,11 +1,12 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { ROUTES } from './routeNames';
-import { LoginScreen } from '../screens/AppScreens';
+import { LoginScreen, WelcomeScreen } from '../screens/AppScreens';
 const Stack = createNativeStackNavigator();
 export default function AuthNavigator() {
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Navigator initialRouteName={ROUTES.Welcome} screenOptions={{ headerShown: false }}>
+      <Stack.Screen name={ROUTES.Welcome} component={WelcomeScreen} />
       <Stack.Screen name={ROUTES.Login} component={LoginScreen} />
     </Stack.Navigator>
   );

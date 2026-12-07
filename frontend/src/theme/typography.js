@@ -43,11 +43,29 @@ export const typography = Object.freeze({
     lineHeight: 22,
     letterSpacing: 0.1,
   },
+  'Type/ActionLabel': {
+    fontFamily: fontFamilies.bodySemiBold,
+    fontSize: 17,
+    lineHeight: 23,
+    letterSpacing: 0.1,
+  },
   'Type/NavLabel': {
     fontFamily: fontFamilies.bodyMedium,
     fontSize: 12,
     lineHeight: 16,
     letterSpacing: 0.1,
+  },
+  'Type/TabActive': {
+    fontFamily: fontFamilies.bodySemiBold,
+    fontSize: 14,
+    lineHeight: 18,
+    letterSpacing: 0,
+  },
+  'Type/TabInactive': {
+    fontFamily: fontFamilies.bodyMedium,
+    fontSize: 14,
+    lineHeight: 18,
+    letterSpacing: 0,
   },
   'Type/TechnicalLabel': {
     fontFamily: fontFamilies.mono,

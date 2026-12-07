@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "color": {
-    "primary": "#F2DF3A", "primaryStrong": "#D3BE28", "accent": "#187C8A",
+    "primary": "#F2DF3A", "primaryStrong": "#D3BE28", "accent": "#167481",
     "background": "#F4F5F1", "surface": "#FFFFFF", "text": "#151C1E",
     "textMuted": "#465459", "border": "#CBD3D1", "success": "#137657",
     "warning": "#925900", "danger": "#B42318", "dangerBackground": "#FFF0ED",

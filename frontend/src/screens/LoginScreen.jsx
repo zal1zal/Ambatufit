@@ -108,30 +108,88 @@ export function LoginScreen({ navigation }) {
     }
   };
   return (
-    <ScreenShell>
-      <TechnicalLabel>AMBATUFIT / AUTH.01</TechnicalLabel>
-      <PageTitle
-        title={mode === 'register' ? 'DAFTAR AKUN' : 'MASUK'}
-        subtitle="PERSONAL HEALTH INTELLIGENCE / akses aman"
-      />
-      <Card dark>
-        <Image
-          source={assets.logo}
-          accessibilityLabel="AMBATUFIT PERSONAL HEALTH INTELLIGENCE"
-          resizeMode="contain"
-          style={{ width: '100%', height: 64, alignSelf: 'flex-start' }}
-        />
-        <TechnicalLabel dark>
-          IDENTITY / 01{reduceMotion ? ' • REDUCED MOTION' : ''}
-        </TechnicalLabel>
-        <Text style={[styles.cardTitle, { color: tokens.color.textOnDark }]}>
-          Selamat datang di AmbatuFit
+    <ScreenShell accentBarHeight={8} contentStyle={{ paddingHorizontal: 0, paddingTop: 0, gap: 0 }}>
+      <View
+        style={{
+          backgroundColor: tokens.color.surfaceDark,
+          paddingHorizontal: 20,
+          paddingTop: 20,
+          paddingBottom: 24,
+          borderBottomWidth: 6,
+          borderBottomColor: tokens.color.primary,
+          gap: 16,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Image
+            source={assets.logo}
+            accessibilityLabel="AMBATUFIT PERSONAL HEALTH INTELLIGENCE"
+            resizeMode="contain"
+            style={{ width: '100%', height: 56, alignSelf: 'flex-start' }}
+          />
+        </View>
+        <View style={{ height: 1, backgroundColor: tokens.color.surfaceDarkRaised }} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'stretch' }}>
+          <View style={{ flex: 1, minWidth: 0, paddingRight: 12 }}>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={{
+                fontFamily: fontFamilies.display,
+                fontSize: 42,
+                lineHeight: 46,
+                letterSpacing: -0.5,
+                color: tokens.color.textOnDark,
+              }}
+            >
+              {mode === 'register' ? 'BUAT AKUN' : 'SELAMAT'}
+            </Text>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={{
+                fontFamily: fontFamilies.display,
+                fontSize: 42,
+                lineHeight: 46,
+                letterSpacing: -0.5,
+                color: tokens.color.primary,
+              }}
+            >
+              {mode === 'register' ? 'AMBATUFIT.' : 'DATANG LAGI.'}
+            </Text>
+          </View>
+          <View
+            style={{
+              width: 6,
+              backgroundColor: tokens.color.primary,
+              marginVertical: 4,
+            }}
+          />
+        </View>
+        <Text
+          style={{
+            fontFamily: fontFamilies.body,
+            fontSize: 14,
+            lineHeight: 21,
+            color: tokens.color.mutedOnDark,
+          }}
+        >
+          {mode === 'register'
+            ? 'Daftar akun baru untuk menyimpan profil, penilaian gejala, dan rencana personal.'
+            : `Lanjutkan perjalanan kesehatanmu dengan aman.${reduceMotion ? ' (Reduced Motion)' : ''}`}
         </Text>
-        <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark }]}>
-          Masuk atau daftar akun baru untuk mengakses penilaian gejala, panduan personal, informasi obat edukatif, dan riwayat kesehatan.
-        </Text>
-      </Card>
-      <Card>
+      </View>
+
+      <View style={{ paddingHorizontal: 16, paddingTop: 20, paddingBottom: 24, gap: 12 }}>
+        <View style={{ gap: 6 }}>
+          <TechnicalLabel>AUTH / AKSES AKUN</TechnicalLabel>
+          <Text style={styles.subtitle}>
+            {mode === 'register'
+              ? 'Lengkapi data akun di bawah untuk mulai menggunakan AmbatuFit.'
+              : 'Masuk untuk mengakses data yang tersimpan.'}
+          </Text>
+        </View>
+
         {mode === 'register' && (
           <TextField
             label="Nama tampilan · opsional"
@@ -146,12 +204,14 @@ export function LoginScreen({ navigation }) {
           onChangeText={setEmail}
           placeholder="nama@contoh.com"
           keyboardType="email-address"
+          autoCapitalize="none"
           error={validation.email}
         />
         <TextField
           label="Kata sandi"
           value={password}
           onChangeText={setPassword}
+          placeholder="Masukkan kata sandi"
           secureTextEntry
           error={validation.password}
         />
@@ -161,8 +221,10 @@ export function LoginScreen({ navigation }) {
             {error}
           </Text>
         ) : null}
+
         <PrimaryButton
-          title={mode === 'register' ? 'Daftar Akun' : 'Masuk'}
+          title={mode === 'register' ? 'Daftar Akun' : 'Masuk ke AmbatuFit'}
+          accessibilityLabel={mode === 'register' ? 'Daftar Akun' : 'Masuk'}
           onPress={submit}
           loading={busy}
         />
@@ -175,10 +237,26 @@ export function LoginScreen({ navigation }) {
             setValidation({});
           }}
         />
-      </Card>
-      <Text style={styles.bodySmall}>
-        Akun dibuat melalui layanan AmbatuFit. Demo login tetap memakai autentikasi backend.
-      </Text>
+
+        <View
+          style={{
+            marginTop: 8,
+            padding: 14,
+            borderRadius: tokens.radius.md,
+            borderWidth: 1,
+            borderColor: tokens.color.border,
+            backgroundColor: tokens.color.accentBackground,
+            gap: 4,
+          }}
+        >
+          <Text style={[styles.micro, { color: tokens.color.text }]}>
+            AKSES AMAN / PERSONAL HEALTH INTELLIGENCE
+          </Text>
+          <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+            Penilaian awal bersifat informatif, bukan diagnosis medis.
+          </Text>
+        </View>
+      </View>
     </ScreenShell>
   );
 }

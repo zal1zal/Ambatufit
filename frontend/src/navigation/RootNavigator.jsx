@@ -1,31 +1,31 @@
-import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import React, { useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { useAuth } from '../state/AuthContext';
 import AuthNavigator from './AuthNavigator';
 import AppStack from './AppStack';
-import { tokens } from '../theme/tokens';
 import { ScreenShell, ScreenState } from '../components/UI';
+import { SplashIntro } from '../components/SplashIntro';
+
 export default function RootNavigator() {
   const { ready, user, startupError, retryStartup } = useAuth();
-  if (!ready)
+  const [splashDone, setSplashDone] = useState(false);
+
+  if (!splashDone) {
+    return <SplashIntro ready={ready} onFinish={() => setSplashDone(true)} />;
+  }
+  if (startupError) {
     return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: tokens.color.background,
-        }}
-      >
-        <ActivityIndicator color={tokens.color.text} />
-      </View>
+      <ScreenShell>
+        <ScreenState
+          tone="danger"
+          title="Layanan belum dapat dihubungi"
+          message={startupError}
+          action="Coba lagi"
+          onPress={retryStartup}
+        />
+      </ScreenShell>
     );
-  if (startupError) return (
-    <ScreenShell>
-      <ScreenState title="Layanan belum dapat dihubungi" message={startupError} action="Coba lagi" onPress={retryStartup} />
-    </ScreenShell>
-  );
+  }
   return (
     <NavigationContainer key={user ? 'signed-in' : 'signed-out'}>
       {user ? <AppStack /> : <AuthNavigator />}

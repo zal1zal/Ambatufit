@@ -13,30 +13,9 @@ import {
   openGymInMaps,
 } from '../components/GymMapCard';
 import {
-  CameraBarcodeScanner,
   Card,
-  ConsentToggle,
-  EvidenceInput,
-  FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
-  PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
-  SafetyNotice,
-  ScreenShell,
-  ScreenState,
-  SecondaryButton,
-  ServiceStatusNotice,
-  SimpleTable,
-  TextField,
+  StatusBadge,
   TechnicalLabel,
-  cleanWebCitations,
-  formatIndonesianDate,
-  formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
 import { useAuth } from '../state/AuthContext';
@@ -74,43 +53,53 @@ export function DiseaseDetailScreen({ navigation, route }) {
       <DataState loading={r.loading} error={r.error} reload={r.reload} />
       {d && (
         <>
-          <SafetyNotice level="review_recommended" message={d.disclaimer} />
-          <Card>
-            <TechnicalLabel>{d.icd_code ? `ICD-10: ${d.icd_code}` : 'ENTITY'}</TechnicalLabel>
-            <Text style={styles.cardTitle}>{d.indonesian_name || d.canonical_name}</Text>
-            <Text style={styles.bodySmall}>Nama resmi / Inggris: {d.english_name || d.canonical_name}</Text>
+          <Card compact>
+            <StatusBadge
+              label={d.icd_code ? `ICD-10: ${d.icd_code}` : 'REFERENSI PENYAKIT'}
+              variant="info"
+            />
+            <Text style={[styles.cardTitle, { marginTop: 0 }]}>{d.indonesian_name || d.canonical_name}</Text>
+            <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+              Nama resmi / Inggris: {d.english_name || d.canonical_name}
+            </Text>
             {(d.synonyms || []).length > 0 && (
-              <Text style={styles.bodySmall}>Sinonim: {d.synonyms.join(', ')}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                {d.synonyms.map((syn, idx) => (
+                  <StatusBadge key={`syn-${idx}`} label={syn} variant="suggested" />
+                ))}
+              </View>
             )}
             {(d.lay_terms || []).length > 0 && (
-              <Text style={styles.bodySmall}>Istilah awam: {d.lay_terms.join(', ')}</Text>
+              <Text style={[styles.bodySmall, { marginTop: 2 }]}>
+                Istilah awam: {d.lay_terms.join(', ')}
+              </Text>
             )}
           </Card>
-          <Card>
+          <Card compact>
             <TechnicalLabel>RINGKASAN</TechnicalLabel>
-            <Text style={styles.body}>
+            <Text style={[styles.body, { marginTop: 0 }]}>
               {d.short_description || 'Belum tersedia pada sumber terverifikasi.'}
             </Text>
           </Card>
-          <Card>
+          <Card compact>
             <TechnicalLabel>GEJALA TERKAIT SUMBER</TechnicalLabel>
-            <Text style={styles.body}>
+            <Text style={[styles.body, { marginTop: 0 }]}>
               {d.symptoms || 'Belum tersedia secara terstruktur dari sumber.'}
             </Text>
           </Card>
-          <Card>
+          <Card compact>
             <TechnicalLabel>PENYEBAB & PENCEGAHAN</TechnicalLabel>
-            <Text style={styles.bodySmall}>
+            <Text style={[styles.bodySmall, { marginTop: 0 }]}>
               Penyebab: {d.causes || 'Belum tersedia dari sumber klinis terindeks.'}
             </Text>
-            <Text style={styles.bodySmall}>
+            <Text style={[styles.bodySmall, { marginTop: 0 }]}>
               Faktor risiko: {d.risk_factors || 'Belum tersedia dari sumber klinis terindeks.'}
             </Text>
           </Card>
-          <Card>
+          <Card compact>
             <TechnicalLabel>SUMBER REFERENSI</TechnicalLabel>
             {(d.source_references || []).map((s, idx) => (
-              <Text key={idx} style={styles.bodySmall}>
+              <Text key={idx} style={[styles.bodySmall, { marginTop: 0 }]}>
                 • [{s.source_id}] {s.title} ({s.url})
               </Text>
             ))}

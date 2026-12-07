@@ -60,10 +60,33 @@ export function GuidanceScreen({ navigation }) {
   const items = records(r.data);
   const readiness = guidanceReadiness(r.data);
   const status = r.data?.provider_status || {};
+  const [liveMoveStatus, setLiveMoveStatus] = useState(null);
+  const [liveNourishStatus, setLiveNourishStatus] = useState(null);
   const [askQuery, setAskQuery] = useState(''),
     [askBusy, setAskBusy] = useState(false),
     [askError, setAskError] = useState(''),
     [askResult, setAskResult] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    ApiService.move
+      ?.facilities?.()
+      ?.then(() => {
+        if (alive) setLiveMoveStatus('available');
+      })
+      ?.catch(() => {
+        if (alive) setLiveMoveStatus('unavailable');
+      });
+    if (ApiService.nourish?.isConfigured?.()) {
+      setLiveNourishStatus('available');
+    }
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const resolvedNourishStatus = liveNourishStatus || status.ambatunoutrish || 'not_configured';
+  const resolvedMoveStatus = liveMoveStatus || status.ambatumove || 'not_configured';
 
   const askRag = async () => {
     if (!askQuery.trim()) {
@@ -86,6 +109,7 @@ export function GuidanceScreen({ navigation }) {
     <Page
       navigation={navigation}
       route={{ name: 'Guidance' }}
+      eyebrow="AMBATUFIT / PANDUAN"
       title="PANDUAN PERSONAL"
       subtitle="Panduan kesehatan sesuai profil, riwayat, dan preferensi Anda"
     >
@@ -158,11 +182,12 @@ export function GuidanceScreen({ navigation }) {
       </Card>
       <Card>
         <TechnicalLabel>STATUS MITRA</TechnicalLabel>
-        <ServiceStatusNotice
-          provider="AMBATUNOUTRISH"
-          status={status.ambatunoutrish || 'not_configured'}
+        <ServiceStatusNotice provider="AMBATUNOURISH" status={resolvedNourishStatus} />
+        <ServiceStatusNotice provider="AMBATUMOVE" status={resolvedMoveStatus} />
+        <SecondaryButton
+          title="Lihat Status Layanan Lengkap"
+          onPress={() => navigation.navigate(ROUTES.ServiceStatus)}
         />
-        <ServiceStatusNotice provider="AMBATUMOVE" status={status.ambatumove || 'not_configured'} />
         <SecondaryButton
           title="Informasi obat & keamanan"
           onPress={() => navigation.navigate(ROUTES.Medications)}
