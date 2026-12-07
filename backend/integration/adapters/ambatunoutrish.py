@@ -4,26 +4,42 @@ from app.config import settings
 from integration.schemas import Food
 
 
-def _normalize_food_item(item: Dict[str, Any]) -> Dict[str, Any]:
+def _clean_nonneg(val: Any) -> Optional[float]:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        num = float(val)
+        return round(num, 2) if num >= 0 else None
+    except (ValueError, TypeError):
+        return None
+
+
+def _normalize_food_item(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """
     Normalizes both AmbatuNourish live Product schema (https://stb.stei.fun/api/v1/products)
     with `nutrientsPer100.{energy,protein,carbohydrate,fat}` and legacy flat `/foods` schema.
     """
+    if not isinstance(item, dict) or "id" not in item or "name" not in item:
+        raise ValueError("Missing required food fields")
+
+    raw_name = str(item.get("name") or "").strip()
+    brand = str(item.get("brand") or "").strip()
+    if not raw_name and not brand:
+        return None
+    name = raw_name or brand
+    display_name = f"{name} ({brand})" if brand and brand.lower() not in name.lower() else name
+
     nutrients = item.get("nutrientsPer100")
     if isinstance(nutrients, dict):
-        calories = nutrients.get("energy")
-        protein = nutrients.get("protein")
-        carbs = nutrients.get("carbohydrate")
-        fat = nutrients.get("fat")
+        calories = _clean_nonneg(nutrients.get("energy"))
+        protein = _clean_nonneg(nutrients.get("protein"))
+        carbs = _clean_nonneg(nutrients.get("carbohydrate"))
+        fat = _clean_nonneg(nutrients.get("fat"))
     else:
-        calories = item.get("calories_kcal", item.get("calories"))
-        protein = item.get("protein_g", item.get("protein"))
-        carbs = item.get("carbs_g", item.get("carbs"))
-        fat = item.get("fat_g", item.get("fat"))
-
-    name = str(item["name"]).strip()
-    brand = str(item.get("brand") or "").strip()
-    display_name = f"{name} ({brand})" if brand and brand.lower() not in name.lower() else name
+        calories = _clean_nonneg(item.get("calories_kcal", item.get("calories")))
+        protein = _clean_nonneg(item.get("protein_g", item.get("protein")))
+        carbs = _clean_nonneg(item.get("carbs_g", item.get("carbs")))
+        fat = _clean_nonneg(item.get("fat_g", item.get("fat")))
 
     return Food.model_validate(
         {
@@ -83,30 +99,40 @@ class AmbatuNoutrishAdapter:
         base = self.base_url.rstrip("/")
         use_products_endpoint = self._is_stb_nourish()
         endpoint = f"{base}/products" if use_products_endpoint else f"{base}/foods"
-        params: Dict[str, Any] = {}
-        if query:
-            params["q"] = query
-            if use_products_endpoint:
-                params["discover"] = "1"
+        params: Dict[str, Any] = {"q": query} if query else {}
 
+        timeout = max(float(settings.INTEGRATION_TIMEOUT_SECONDS or 10.0), 10.0)
         try:
-            async with httpx.AsyncClient(timeout=settings.INTEGRATION_TIMEOUT_SECONDS) as client:
+            async with httpx.AsyncClient(timeout=timeout) as client:
                 headers = await self._resolve_headers(client)
                 response = await client.get(endpoint, params=params, headers=headers)
                 if response.status_code == 401 and self._cached_bearer:
-                    # Token expired; clear cache and retry once
                     self._cached_bearer = None
                     headers = await self._resolve_headers(client)
                     response = await client.get(endpoint, params=params, headers=headers)
                 response.raise_for_status()
                 data = response.json()
-                if isinstance(data, dict):
-                    items = data["data"] if "data" in data else data.get("items")
-                else:
-                    items = data
+                items = (data["data"] if "data" in data else data.get("items")) if isinstance(data, dict) else data
                 if not isinstance(items, list):
                     raise ValueError("Invalid provider list")
-                normalized: List[Dict[str, Any]] = [_normalize_food_item(item) for item in items]
+
+                # If local catalog on stb.stei.fun has 0 hits for query, trigger OpenFoodFacts discovery
+                if use_products_endpoint and query and len(items) == 0:
+                    disc_res = await client.get(
+                        endpoint,
+                        params={"q": query, "discover": "1"},
+                        headers=headers,
+                    )
+                    if disc_res.status_code == 200:
+                        disc_data = disc_res.json()
+                        if isinstance(disc_data, list):
+                            items = disc_data
+
+                normalized: List[Dict[str, Any]] = []
+                for item in items:
+                    norm = _normalize_food_item(item)
+                    if norm is not None:
+                        normalized.append(norm)
                 return normalized, "available"
         except (httpx.HTTPError, ValueError, TypeError, KeyError):
             return [], "unavailable"

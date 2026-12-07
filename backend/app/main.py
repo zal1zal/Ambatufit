@@ -37,7 +37,7 @@ async def lifespan(_app: FastAPI):
 
 
 API_DESCRIPTION = """
-API backend untuk **AmbatuFit** (penilaian awal gejala berbasis AI & red-flag screening, panduan kesehatan personal & pemantauan harian, informasi & keamanan obat OTC, konsultasi profesional berbasis persetujuan/consent, serta Partner API lintas kelompok).
+API backend untuk **AmbatuFit** (penilaian awal gejala berbasis AI & *red-flag screening*, rencana kesehatan personal berbasis profil/kesibukan & BMR-TDEE, pemantauan perkembangan harian *closed-loop*, informasi keamanan obat OTC & cek barcode/NIE BPOM, konsultasi profesional berbasis *consent*, serta integrasi dua arah lintas aplikasi mitra).
 
 ### Cara Mencoba di Halaman Ini
 
@@ -47,11 +47,12 @@ API backend untuk **AmbatuFit** (penilaian awal gejala berbasis AI & red-flag sc
 
 ### Ringkasan Akses & Integrasi
 
-- **Autentikasi Mandiri**: Daftar, masuk, dan kelola profil berjalan langsung di Core API AmbatuFit (`Authorization: Bearer <access_token>`), dengan peran `user` dan `professional`.
-- **Partner API (Server-to-Server)**: Kelompok mitra (**AmbatuNourish** & **AmbatuMove**) mengakses direktori tenaga profesional, slot jadwal, pemesanan konsultasi, rekomendasi aktivitas fisik, dan *injury check* melalui `/api/v1/partner/*` menggunakan header `X-API-Key`.
-- **Konsultasi & Ringkasan Pra-Konsultasi**: Slot & pemesanan konsultasi mendukung penyedia jadwal eksternal (Cal.com) dengan fallback internal, sedangkan `GET /api/v1/professional/bookings/{id}/shared-assessment` tetap dikelola internal dan hanya dapat diakses profesional dengan *consent* aktif.
-- **Informasi Obat & Keselamatan**: Pencocokan obat OTC (`obat_bebas` & `obat_bebas_terbatas`) selalu melewati *deterministic red-flag safety gate* lebih dulu, lalu katalog terverifikasi dan fallback ringan Gemini API dengan cache SQLite (ramah STB 256MB).
-- **Integrasi Mitra (Off-STB)**: Data nutrisi (**AmbatuNourish** — `stb.stei.fun`) dan direktori/peta gym (**AmbatuMove** — `nizdri.stei.fun`) dikonsumsi secara terpisah melalui layanan integrasi (`/integration/v1`) tanpa mengirim data keluhan medis personal ke mitra.
+- **Autentikasi Mandiri & Profil Personal**: Daftar, masuk, serta pengelolaan data personal (usia, tinggi/berat & IMT, alergi, kota, jam sibuk, waktu olahraga, jam tidur, dan catatan personal) berjalan langsung di Core API AmbatuFit (`Authorization: Bearer <access_token>`).
+- **AmbatuNourish (`https://stb.stei.fun/api/v1` — Terhubung Live)**: Layanan integrasi AmbatuFit (`/integration/v1/nutrition/foods`) melakukan autentikasi akun integrasi server-to-server (`POST /auth/login` → cache `Bearer <token>`) untuk menarik katalog produk & fakta gizi per 100g (`GET /products` + fallback *discovery* Open Food Facts) guna menyusun rencana makan personal & peringatan alergi — tanpa mengekspos kredensial mitra ke sisi mobile dan tanpa mengirim data keluhan medis ke mitra. Sebaliknya, AmbatuNourish juga dapat menautkan akun pengguna ke AmbatuFit untuk menarik target gizi, memantau konsumsi, dan menawarkan booking ahli gizi.
+- **AmbatuMove (`https://nizdri.stei.fun/api/v1` — Terhubung Live)**: Layanan integrasi (`/integration/v1/fitness/gyms`) menarik direktori & koordinat lokasi gym (`GET /gyms` berbasis kota maupun GPS `latitude`/`longitude`/`radius_km` terdekat) untuk peta fasilitas kebugaran dan jadwal olahraga aman (otomatis ditunda bila *safety gate* mendeteksi cedera/tanda bahaya).
+- **Partner API AmbatuFit (`/api/v1/partner/*`)**: Menyediakan direktori dokter & ahli gizi, slot jadwal, pemesanan konsultasi atas nama pengguna mitra, rekomendasi aktivitas fisik ber-*safety gate*, serta *injury check* menggunakan header `X-API-Key`.
+- **Konsultasi & Ringkasan Pra-Konsultasi**: Slot & reservasi mendukung jadwal eksternal (Cal.com) dengan fallback internal, sedangkan `GET /api/v1/professional/bookings/{id}/shared-assessment` tetap dikelola internal dan hanya dapat dibuka profesional dengan *consent* aktif.
+- **AI Ringan Ramah STB, Obat OTC & Barcode**: Tanya Asisten (dengan pembatas topik ketat), Cek Gejala, Rencana Personal, Pencocokan Obat OTC (`obat_bebas` & `obat_bebas_terbatas`), serta `GET /api/v1/medications/barcode-lookup` (OpenFacts + GS1 + NIE BPOM) diproses melewati *deterministic safety gate* lebih dulu dengan cache SQLite yang hemat resource STB.
 - **Format Error Standar**: `{ "error": { "code": "<KODE_ERROR>", "message": "<pesan>", "request_id": "req-..." } }`.
 """.strip()
 

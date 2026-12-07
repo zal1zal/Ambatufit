@@ -12,7 +12,16 @@ from integration.adapters.ambatunoutrish import AmbatuNoutrishAdapter
 from integration.adapters.ambatumove import AmbatuMoveAdapter
 from integration.schemas import FoodList, GymList, ProviderStatus
 
-app = FastAPI(title='AmbatuFit Off-STB Integration Service', version='1.0.0')
+app = FastAPI(
+    title='AmbatuFit Off-STB Integration Service',
+    description=(
+        'Adapter & aggregator resmi AmbatuFit untuk integrasi live ke **AmbatuNourish** '
+        '(`https://stb.stei.fun/api/v1/products` via auto-login akun integrasi Bearer token) '
+        'dan **AmbatuMove** (`https://nizdri.stei.fun/api/v1/gyms` dengan pencarian kota & koordinat GPS). '
+        'Menggunakan JWT sesi Core API AmbatuFit atau `X-Service-Token` tanpa mengekspos kredensial mitra ke klien mobile.'
+    ),
+    version='1.0.0',
+)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_methods=['GET'], allow_headers=['Authorization', 'X-Service-Token', 'X-Request-ID'], expose_headers=['X-Request-ID'])
 
 noutrish_adapter = AmbatuNoutrishAdapter(settings.NUTRITION_PROVIDER_BASE_URL, settings.NUTRITION_PROVIDER_API_KEY)

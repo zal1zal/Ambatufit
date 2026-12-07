@@ -114,7 +114,6 @@ def test_ambatunoutrish_adapter_parses_live_stb_products_schema(monkeypatch):
     def handle(request):
         assert request.url.path == '/api/v1/products'
         assert request.url.params.get('q') == 'susu'
-        assert request.url.params.get('discover') == '1'
         assert request.headers.get('Authorization') == 'Bearer demo-jwt'
         return httpx.Response(
             200,
