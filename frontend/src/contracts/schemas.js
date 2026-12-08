@@ -374,9 +374,39 @@ export const ambatuMoveGymSchema = z
   })
   .passthrough();
 
+export const nourishErrorSchema = z
+  .object({
+    status: z.number().int().optional(),
+    code: z.string().optional(),
+    message: z.string().optional(),
+    data: z.any().optional(),
+  })
+  .passthrough();
+
+export const nourishNutrientFactsSchema = z
+  .object({
+    caloriesKcal: z.number().nonnegative().nullable().optional(),
+    energyKcal: z.number().nonnegative().nullable().optional(),
+    calories: z.number().nonnegative().nullable().optional(),
+    proteinG: z.number().nonnegative().nullable().optional(),
+    protein: z.number().nonnegative().nullable().optional(),
+    carbsG: z.number().nonnegative().nullable().optional(),
+    carbohydratesG: z.number().nonnegative().nullable().optional(),
+    carbs: z.number().nonnegative().nullable().optional(),
+    fatG: z.number().nonnegative().nullable().optional(),
+    fat: z.number().nonnegative().nullable().optional(),
+    sugarG: z.number().nonnegative().nullable().optional(),
+    sugar: z.number().nonnegative().nullable().optional(),
+    sodiumMg: z.number().nonnegative().nullable().optional(),
+    sodium: z.number().nonnegative().nullable().optional(),
+  })
+  .passthrough();
+
 export const nourishLinkStatusSchema = z
   .object({
     linked: z.boolean(),
+    ambatufitUserId: z.string().nullable().optional(),
+    linkedAt: z.string().nullable().optional(),
   })
   .passthrough();
 
@@ -389,12 +419,31 @@ export const nourishPlanSchema = z
   })
   .passthrough();
 
-export const nourishDailyTargetsSchema = z.record(z.any());
+export const nourishConflictsSchema = z.union([
+  z.array(z.record(z.any())),
+  z
+    .object({
+      conflicts: z.array(z.record(z.any())).optional(),
+      items: z.array(z.record(z.any())).optional(),
+    })
+    .passthrough(),
+]);
+
+export const nourishDailyTargetsSchema = nourishNutrientFactsSchema
+  .extend({
+    source: z.string().nullable().optional(),
+    sugarLimitG: z.number().nonnegative().nullable().optional(),
+    sodiumLimitMg: z.number().nonnegative().nullable().optional(),
+  })
+  .passthrough();
 
 export const nourishDailySummarySchema = z
   .object({
     date: z.string().optional(),
     timezone: z.string().optional(),
+    totals: nourishNutrientFactsSchema.nullable().optional(),
+    consumed: nourishNutrientFactsSchema.nullable().optional(),
+    targets: nourishDailyTargetsSchema.nullable().optional(),
     incompleteCount: z.number().int().nonnegative().optional(),
   })
   .passthrough();
@@ -416,3 +465,134 @@ export const nourishBookingOfferSchema = z
     professionals: z.array(z.record(z.any())).optional(),
   })
   .passthrough();
+
+export const nourishProductSchema = z
+  .object({
+    id: z.union([z.string(), z.number()]).transform((v) => String(v)),
+    name: z.string().min(1),
+    brand: z.string().nullable().optional(),
+    serving: z.string().nullable().optional(),
+    servingSize: z.union([z.string(), z.number()]).nullable().optional(),
+    servingUnit: z.string().nullable().optional(),
+    source: z.string().nullable().optional(),
+    nutrients: nourishNutrientFactsSchema.nullable().optional(),
+    nutritionFacts: nourishNutrientFactsSchema.nullable().optional(),
+    ingredients: z.union([z.array(z.string()), z.string()]).nullable().optional(),
+  })
+  .passthrough();
+
+export const nourishProductListSchema = z.union([
+  z.array(nourishProductSchema),
+  z
+    .object({
+      items: z.array(nourishProductSchema).optional(),
+      products: z.array(nourishProductSchema).optional(),
+      data: z.array(nourishProductSchema).optional(),
+      total: z.number().int().nonnegative().optional(),
+      page: z.number().int().nonnegative().optional(),
+    })
+    .passthrough(),
+]);
+
+export const nourishProductAssessmentSchema = z
+  .object({
+    productId: z.union([z.string(), z.number()]).nullable().optional(),
+    status: z.string().nullable().optional(),
+    label: z.string().nullable().optional(),
+    verdict: z.string().nullable().optional(),
+    suitability: z.string().nullable().optional(),
+    evidence: z
+      .union([z.array(z.union([z.string(), z.record(z.any())])), z.string()])
+      .nullable()
+      .optional(),
+    reasons: z.array(z.string()).nullable().optional(),
+    warnings: z.array(z.string()).nullable().optional(),
+    nutrients: nourishNutrientFactsSchema.nullable().optional(),
+  })
+  .passthrough();
+
+export const nourishMealAssessmentSchema = z
+  .object({
+    status: z.string().nullable().optional(),
+    verdict: z.string().nullable().optional(),
+    totals: nourishNutrientFactsSchema.nullable().optional(),
+    evidence: z
+      .union([z.array(z.union([z.string(), z.record(z.any())])), z.string()])
+      .nullable()
+      .optional(),
+    items: z.array(z.record(z.any())).optional(),
+  })
+  .passthrough();
+
+export const nourishComparisonColumnSchema = z
+  .object({
+    productId: z.union([z.string(), z.number()]).nullable().optional(),
+    product: nourishProductSchema.nullable().optional(),
+    assessment: nourishProductAssessmentSchema.nullable().optional(),
+    nutrients: nourishNutrientFactsSchema.nullable().optional(),
+    status: z.string().nullable().optional(),
+    evidence: z
+      .union([z.array(z.union([z.string(), z.record(z.any())])), z.string()])
+      .nullable()
+      .optional(),
+  })
+  .passthrough();
+
+export const nourishComparisonResponseSchema = z.union([
+  z.array(nourishComparisonColumnSchema),
+  z
+    .object({
+      columns: z.array(nourishComparisonColumnSchema).optional(),
+      items: z.array(nourishComparisonColumnSchema).optional(),
+      products: z.array(nourishComparisonColumnSchema).optional(),
+    })
+    .passthrough(),
+]);
+
+export const nourishCompareInputSchema = z
+  .object({
+    productIds: z.array(z.union([z.string(), z.number()])).min(2).max(3).optional(),
+    products: z.array(z.any()).min(2).max(3).optional(),
+  })
+  .refine((val) => Boolean(val.productIds?.length || val.products?.length), {
+    message: 'Pilih 2 hingga 3 produk untuk dibandingkan.',
+  });
+
+export const nourishFavoriteSchema = z
+  .object({
+    id: z.union([z.string(), z.number()]).optional(),
+    productId: z.union([z.string(), z.number()]).nullable().optional(),
+    product: nourishProductSchema.nullable().optional(),
+    createdAt: z.string().nullable().optional(),
+  })
+  .passthrough();
+
+export const nourishFavoriteListSchema = z.union([
+  z.array(nourishFavoriteSchema),
+  z
+    .object({
+      items: z.array(nourishFavoriteSchema).optional(),
+      data: z.array(nourishFavoriteSchema).optional(),
+    })
+    .passthrough(),
+]);
+
+export const nourishMealPlanSchema = z
+  .object({
+    id: z.union([z.string(), z.number()]).optional(),
+    date: z.string().optional(),
+    mealType: z.string().nullable().optional(),
+    items: z.array(z.record(z.any())).optional(),
+    totals: nourishNutrientFactsSchema.nullable().optional(),
+  })
+  .passthrough();
+
+export const nourishMealPlanListSchema = z.union([
+  z.array(nourishMealPlanSchema),
+  z
+    .object({
+      items: z.array(nourishMealPlanSchema).optional(),
+      data: z.array(nourishMealPlanSchema).optional(),
+    })
+    .passthrough(),
+]);

@@ -213,3 +213,55 @@ test('knowledge.sources validates GET /knowledge/sources and nourish.nutritionPl
   expect(plan).toBeNull();
   delete process.env.EXPO_PUBLIC_NOURISH_API_BASE_URL;
 });
+
+test('AmbatuNourish v1.0.0 endpoints validate products, assessments, max-3 compare, and 401 session clear', async () => {
+  process.env.EXPO_PUBLIC_NOURISH_API_BASE_URL = 'https://nourish.example.invalid';
+  AuthSession.getToken = () => 'bearer-nourish';
+  AuthSession.clear.mockClear();
+
+  await expect(
+    ApiService.nourish.compareProducts({ productIds: ['p1', 'p2', 'p3', 'p4'] }),
+  ).rejects.toMatchObject({ status: 422, code: 'invalid_request' });
+  expect(global.fetch).not.toHaveBeenCalled();
+
+  global.fetch
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({ items: [{ id: 'p1', brand: 'Fiesta', name: 'Dada Ayam' }], total: 1 }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({ status: 'COCOK', evidence: ['Gula aman.'] }),
+    })
+    .mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      headers: { get: () => null },
+      json: async () => ({
+        status: 401,
+        code: 'UNAUTHORIZED',
+        message: 'Token kedaluwarsa',
+        data: { reason: 'expired' },
+      }),
+    });
+
+  const prods = await ApiService.nourish.products({ q: 'ayam', page: 1 });
+  expect(prods.items[0].brand).toBe('Fiesta');
+  expect(global.fetch.mock.calls[0][0]).toContain('/products?q=ayam&page=1');
+
+  const assessed = await ApiService.nourish.assessProduct({ productId: 'p1' });
+  expect(assessed.status).toBe('COCOK');
+
+  await expect(ApiService.nourish.favorites()).rejects.toMatchObject({
+    status: 401,
+    code: 'UNAUTHORIZED',
+    message: 'Token kedaluwarsa',
+    data: { reason: 'expired' },
+  });
+  expect(AuthSession.clear).not.toHaveBeenCalled();
+  delete process.env.EXPO_PUBLIC_NOURISH_API_BASE_URL;
+});

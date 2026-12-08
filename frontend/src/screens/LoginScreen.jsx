@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Image, Linking, Text, View, Pressable } from 'react-native';
+import {
+  AccessibilityInfo,
+  Alert,
+  Image,
+  Linking,
+  Text,
+  View,
+  Pressable,
+  useWindowDimensions,
+} from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import { t } from '../theme/copy';
@@ -57,6 +66,8 @@ import {
 
 export function LoginScreen({ navigation }) {
   const auth = useAuth();
+  const { height: windowHeight } = useWindowDimensions();
+  const isShortScreen = (windowHeight || 844) < 760;
   const [mode, setMode] = useState('login'),
     [email, setEmail] = useState(''),
     [password, setPassword] = useState(''),
@@ -108,16 +119,20 @@ export function LoginScreen({ navigation }) {
     }
   };
   return (
-    <ScreenShell accentBarHeight={8} contentStyle={{ paddingHorizontal: 0, paddingTop: 0, gap: 0 }}>
+    <ScreenShell
+      accentBarHeight={8}
+      includeBottomInset
+      contentStyle={{ paddingHorizontal: 0, paddingTop: 0, paddingBottom: 48, gap: 0 }}
+    >
       <View
         style={{
           backgroundColor: tokens.color.surfaceDark,
           paddingHorizontal: 20,
-          paddingTop: 20,
-          paddingBottom: 24,
+          paddingTop: isShortScreen ? 14 : 20,
+          paddingBottom: isShortScreen ? 16 : 24,
           borderBottomWidth: 6,
           borderBottomColor: tokens.color.primary,
-          gap: 16,
+          gap: isShortScreen ? 10 : 16,
         }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

@@ -135,7 +135,7 @@ export function NavActions({ navigation }) {
 export function Page({ navigation, route, eyebrow, title, subtitle, children }) {
   const tab = ['Home', 'SymptomAssessment', 'Guidance', 'Progress', 'Profile'].includes(route.name);
   return (
-    <ScreenShell>
+    <ScreenShell includeBottomInset={!tab}>
       <PageTitle
         eyebrow={eyebrow || `AMBATUFIT / ${route.name.toUpperCase()}`}
         title={title || route.name}

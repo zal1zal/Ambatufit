@@ -19,6 +19,18 @@ import {
   uiStyles as styles,
 } from '../components/UI';
 import { DataState, Page, getError } from './screenHelpers';
+import {
+  clampBarWidth,
+  computeDailyAdequacy,
+  computeProductContribution,
+  extractComparisonColumns,
+  extractEvidenceSummary,
+  extractProductList,
+  formatServingLabel,
+  mapSuitabilityBadge,
+  mapTargetSourceLabel,
+  pickNum,
+} from '../services/nutritionHelpers';
 
 function todayJakartaISO() {
   const now = new Date();
@@ -26,18 +38,6 @@ function todayJakartaISO() {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
-}
-
-function pickNum(...candidates) {
-  for (const v of candidates) {
-    if (typeof v === 'number' && Number.isFinite(v)) return v;
-  }
-  return null;
-}
-
-function pct(current, target) {
-  if (!target || target <= 0 || current == null) return 0;
-  return Math.min(100, Math.round((current / target) * 100));
 }
 
 export function NutritionScreen({ navigation, route }) {
@@ -65,6 +65,18 @@ export function NutritionScreen({ navigation, route }) {
   const [nourishAuthBusy, setNourishAuthBusy] = useState(false);
   const [nourishAuthError, setNourishAuthError] = useState('');
 
+  // Rekomendasi Produk & Merek (AmbatuNourish)
+  const [productQuery, setProductQuery] = useState('');
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productsError, setProductsError] = useState('');
+  const [recommendations, setRecommendations] = useState([]);
+
+  // Perbandingan Produk (Maks. 3 produk)
+  const [selectedCompareIds, setSelectedCompareIds] = useState([]);
+  const [compareBusy, setCompareBusy] = useState(false);
+  const [compareError, setCompareError] = useState('');
+  const [comparisonColumns, setComparisonColumns] = useState([]);
+
   const handleNourishLogin = async () => {
     if (!nourishEmail.trim() || !nourishPassword) {
       setNourishAuthError('Masukkan email dan kata sandi akun AmbatuNourish.');
@@ -80,6 +92,45 @@ export function NutritionScreen({ navigation, route }) {
       setNourishAuthError(getError(e));
     } finally {
       setNourishAuthBusy(false);
+    }
+  };
+
+  const loadRecommendations = async (query = '') => {
+    if (!ApiService.nourish?.products) return;
+    setProductsLoading(true);
+    setProductsError('');
+    try {
+      const productRes = await ApiService.nourish.products({
+        q: query.trim() || undefined,
+        page: 1,
+      });
+      const list = extractProductList(productRes).slice(0, 6);
+      if (list.length === 0) {
+        setRecommendations([]);
+        return;
+      }
+
+      const assessed = await Promise.all(
+        list.map(async (product) => {
+          if (!ApiService.nourish?.assessProduct) {
+            return { product, assessment: null };
+          }
+          try {
+            const assessment = await ApiService.nourish.assessProduct({
+              productId: product.id,
+            });
+            return { product, assessment };
+          } catch {
+            return { product, assessment: null };
+          }
+        }),
+      );
+      setRecommendations(assessed);
+    } catch (e) {
+      setRecommendations([]);
+      setProductsError(getError(e));
+    } finally {
+      setProductsLoading(false);
     }
   };
 
@@ -140,6 +191,8 @@ export function NutritionScreen({ navigation, route }) {
     } finally {
       setLoading(false);
     }
+
+    await loadRecommendations(productQuery);
   };
 
   useEffect(() => {
@@ -167,6 +220,7 @@ export function NutritionScreen({ navigation, route }) {
       setPreference(updated);
       setEditingPref(false);
       setPrefNotice('Preferensi gizi berhasil diperbarui.');
+      await loadRecommendations(productQuery);
     } catch (e) {
       setPrefError(getError(e));
     } finally {
@@ -174,47 +228,110 @@ export function NutritionScreen({ navigation, route }) {
     }
   };
 
-  const planTargets = plan?.targets || {};
-  const tEnergy = pickNum(
-    dailyTargets?.caloriesKcal,
-    dailyTargets?.energyKcal,
-    dailyTargets?.calories,
-    planTargets?.caloriesKcal,
-    planTargets?.daily_calories_kcal,
-    planTargets?.calories,
-  );
-  const tProtein = pickNum(
-    dailyTargets?.proteinG,
-    dailyTargets?.protein,
-    planTargets?.proteinG,
-    planTargets?.protein_g,
-  );
-  const tCarbs = pickNum(
-    dailyTargets?.carbsG,
-    dailyTargets?.carbohydratesG,
-    dailyTargets?.carbs,
-    planTargets?.carbsG,
-    planTargets?.carbs_g,
-  );
-  const tFat = pickNum(dailyTargets?.fatG, dailyTargets?.fat, planTargets?.fatG, planTargets?.fat_g);
+  const toggleCompareProduct = (productId) => {
+    setCompareError('');
+    setSelectedCompareIds((prev) => {
+      if (prev.includes(productId)) {
+        return prev.filter((id) => id !== productId);
+      }
+      if (prev.length >= 3) {
+        setCompareError('Maksimal 3 produk yang dapat dibandingkan sekaligus.');
+        return prev;
+      }
+      return [...prev, productId];
+    });
+  };
 
-  const totals = dailySummary?.totals || dailySummary?.consumed || dailySummary || {};
-  const cEnergy = pickNum(totals?.caloriesKcal, totals?.energyKcal, totals?.calories, 0);
-  const cProtein = pickNum(totals?.proteinG, totals?.protein, 0);
-  const cCarbs = pickNum(totals?.carbsG, totals?.carbohydratesG, totals?.carbs, 0);
-  const cFat = pickNum(totals?.fatG, totals?.fat, 0);
-  const cSugar = pickNum(totals?.sugarG, totals?.sugar);
-  const cSodium = pickNum(totals?.sodiumMg, totals?.sodium);
-  const incompleteCount = dailySummary?.incompleteCount ?? 0;
+  const handleCompareProducts = async () => {
+    if (selectedCompareIds.length < 2) {
+      setCompareError('Pilih minimal 2 produk (maksimal 3) untuk dibandingkan.');
+      return;
+    }
+    if (!ApiService.nourish?.compareProducts) return;
+    setCompareBusy(true);
+    setCompareError('');
+    try {
+      const res = await ApiService.nourish.compareProducts({
+        productIds: selectedCompareIds,
+      });
+      setComparisonColumns(extractComparisonColumns(res));
+    } catch (e) {
+      setCompareError(getError(e));
+    } finally {
+      setCompareBusy(false);
+    }
+  };
+
+  const planTargets = plan?.targets || {};
+  const adequacy = computeDailyAdequacy(dailySummary, dailyTargets, planTargets, preference);
+  const { consumed, targets, percents, incompleteCount, hasIncompleteData } = adequacy;
+  const targetSourceBadge = mapTargetSourceLabel(dailyTargets?.source, linked);
 
   const safetyLevel = String(bookingOffer?.safetyLevel || '').toLowerCase();
+  const isUrgent = safetyLevel === 'urgent';
   const safetyNotesText = Array.isArray(bookingOffer?.safetyNotes)
     ? bookingOffer.safetyNotes.join(' ')
     : bookingOffer?.safetyNotes || '';
   const showBookingOffer =
-    Boolean(bookingOffer?.recommended) ||
-    safetyLevel === 'urgent' ||
-    safetyLevel === 'review_recommended';
+    Boolean(bookingOffer?.recommended) || isUrgent || safetyLevel === 'review_recommended';
+
+  const renderSafetyAndProfessionals = () =>
+    showBookingOffer ? (
+      <Card compact style={{ gap: 10 }}>
+        <SafetyNotice
+          level={isUrgent ? 'urgent' : 'review_recommended'}
+          title={isUrgent ? 'PERINGATAN / MENDESAK' : 'PERINGATAN / PERLU PENINJAUAN'}
+          message={
+            safetyNotesText ||
+            (isUrgent
+              ? 'Segera cari bantuan medis di layanan kesehatan terdekat.'
+              : 'Kondisi gizi Anda disarankan ditinjau bersama dokter atau ahli gizi.')
+          }
+        />
+        {Array.isArray(bookingOffer?.professionals) && bookingOffer.professionals.length > 0 && (
+          <View style={{ gap: 8 }}>
+            <TechnicalLabel>
+              {isUrgent ? 'KONSULTASI LANJUTAN' : 'AHLI GIZI YANG DIREKOMENDASIKAN'}
+            </TechnicalLabel>
+            {bookingOffer.professionals.map((pro, idx) => (
+              <Pressable
+                key={pro.id || idx}
+                accessibilityRole="button"
+                onPress={() =>
+                  pro.id
+                    ? navigation.navigate(ROUTES.ProfessionalDetail, {
+                        professional_id: pro.id,
+                      })
+                    : navigation.navigate(ROUTES.Professionals, {
+                        specialty: 'dietitian',
+                      })
+                }
+                style={{
+                  padding: 12,
+                  borderRadius: tokens.radius.sm,
+                  borderWidth: 1,
+                  borderColor: tokens.color.border,
+                  backgroundColor: tokens.color.surface,
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16 }]}>
+                    {pro.display_name || pro.name || 'Ahli Gizi'}
+                  </Text>
+                  <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                    {pro.specialty || 'Konsultasi Gizi'}
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 18, color: tokens.color.accent }}>›</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+      </Card>
+    ) : null;
 
   return (
     <Page
@@ -225,7 +342,7 @@ export function NutritionScreen({ navigation, route }) {
       subtitle={
         linked === false
           ? 'Akun AmbatuFit belum tertaut.'
-          : 'Progres konsumsi harian, target makronutrien, dan preferensi gizi.'
+          : 'Progres konsumsi harian, target makronutrien, dan rekomendasi produk.'
       }
     >
       {!configured ? (
@@ -236,7 +353,7 @@ export function NutritionScreen({ navigation, route }) {
             <Text style={[styles.cardTitle, { marginTop: 0 }]}>AmbatuNourish belum terhubung</Text>
             <Text style={[styles.bodySmall, { marginTop: 0 }]}>
               Atur EXPO_PUBLIC_NOURISH_API_BASE_URL untuk menghubungkan rencana gizi, progres
-              makronutrien harian, dan preferensi gizi dari AmbatuNourish.
+              makronutrien harian, dan rekomendasi produk dari AmbatuNourish.
             </Text>
           </Card>
         </>
@@ -260,6 +377,9 @@ export function NutritionScreen({ navigation, route }) {
                 </View>
               )}
 
+              {/* Peringatan Urgent SELALU paling atas sebelum rekomendasi/CTA lainnya */}
+              {isUrgent && renderSafetyAndProfessionals()}
+
               {linked === false && (
                 <View
                   style={{
@@ -274,7 +394,7 @@ export function NutritionScreen({ navigation, route }) {
                   <Text style={[styles.cardTitle, { marginTop: 0 }]}>Hubungkan akun AmbatuNourish</Text>
                   <Text style={[styles.bodySmall, { color: tokens.color.text, marginTop: 0 }]}>
                     Target dari rencana gizi akan muncul otomatis setelah Anda masuk dengan akun
-                    AmbatuNourish (stb.stei.fun).
+                    AmbatuNourish.
                   </Text>
                   <TextField
                     label="Email AmbatuNourish"
@@ -301,64 +421,7 @@ export function NutritionScreen({ navigation, route }) {
                 </View>
               )}
 
-              {showBookingOffer && (
-                <Card compact style={{ gap: 10 }}>
-                  <SafetyNotice
-                    level={safetyLevel === 'urgent' ? 'urgent' : 'review_recommended'}
-                    title={
-                      safetyLevel === 'urgent'
-                        ? 'PERHATIAN GIZI / URGENT'
-                        : 'PERLU PENINJAUAN AHLI GIZI'
-                    }
-                    message={
-                      safetyNotesText ||
-                      'Kondisi gizi Anda disarankan ditinjau bersama dokter atau ahli gizi.'
-                    }
-                  />
-                  {Array.isArray(bookingOffer?.professionals) &&
-                    bookingOffer.professionals.length > 0 && (
-                      <View style={{ gap: 8 }}>
-                        <TechnicalLabel>SARAN TENAGA PROFESIONAL</TechnicalLabel>
-                        {bookingOffer.professionals.map((pro, idx) => (
-                          <Pressable
-                            key={pro.id || idx}
-                            accessibilityRole="button"
-                            onPress={() =>
-                              pro.id
-                                ? navigation.navigate(ROUTES.ProfessionalDetail, {
-                                    professional_id: pro.id,
-                                  })
-                                : navigation.navigate(ROUTES.Professionals, {
-                                    specialty: 'dietitian',
-                                  })
-                            }
-                            style={{
-                              padding: 12,
-                              borderRadius: tokens.radius.sm,
-                              borderWidth: 1,
-                              borderColor: tokens.color.border,
-                              backgroundColor: tokens.color.surface,
-                              flexDirection: 'row',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                            }}
-                          >
-                            <View style={{ flex: 1 }}>
-                              <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16 }]}>
-                                {pro.display_name || pro.name || 'Ahli Gizi'}
-                              </Text>
-                              <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                                {pro.specialty || 'Konsultasi Gizi'}
-                              </Text>
-                            </View>
-                            <Text style={{ fontSize: 18, color: tokens.color.accent }}>›</Text>
-                          </Pressable>
-                        ))}
-                      </View>
-                    )}
-                </Card>
-              )}
-
+              {/* Ringkasan Kecukupan Gizi Harian */}
               <View
                 style={{
                   borderRadius: tokens.radius.md,
@@ -373,10 +436,7 @@ export function NutritionScreen({ navigation, route }) {
                     <Text style={[styles.sectionTitle, { color: tokens.color.textOnDark }]}>
                       Ringkasan hari ini
                     </Text>
-                    <StatusBadge
-                      label={linked === false ? 'TARGET PRIBADI' : 'RENCANA GIZI'}
-                      variant="draft"
-                    />
+                    <StatusBadge label={targetSourceBadge} variant="draft" />
                   </View>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
                     <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -388,10 +448,11 @@ export function NutritionScreen({ navigation, route }) {
                           color: tokens.color.textOnDark,
                         }}
                       >
-                        {cEnergy ?? 0}
+                        {consumed.energy != null ? consumed.energy : '—'}
                       </Text>
                       <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark, marginTop: 0 }]}>
-                        / {tEnergy != null ? `${tEnergy} kkal` : '— kkal'}
+                        / {targets.energy != null ? `${targets.energy} kkal` : '— kkal'}
+                        {percents.energy != null ? ` (${percents.energy}%)` : ''}
                       </Text>
                     </View>
                     <TechnicalLabel dark>Energi</TechnicalLabel>
@@ -406,7 +467,7 @@ export function NutritionScreen({ navigation, route }) {
                   >
                     <View
                       style={{
-                        width: `${pct(cEnergy, tEnergy)}%`,
+                        width: `${clampBarWidth(percents.energy)}%`,
                         height: '100%',
                         backgroundColor: tokens.color.primary,
                       }}
@@ -417,9 +478,9 @@ export function NutritionScreen({ navigation, route }) {
                 <View style={{ padding: 12, gap: 10 }}>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     {[
-                      { label: 'Protein', cur: cProtein, tgt: tProtein, unit: 'g' },
-                      { label: 'Karbohidrat', cur: cCarbs, tgt: tCarbs, unit: 'g' },
-                      { label: 'Lemak', cur: cFat, tgt: tFat, unit: 'g' },
+                      { label: 'Protein', cur: consumed.protein, tgt: targets.protein, pct: percents.protein, unit: 'g' },
+                      { label: 'Karbohidrat', cur: consumed.carbs, tgt: targets.carbs, pct: percents.carbs, unit: 'g' },
+                      { label: 'Lemak', cur: consumed.fat, tgt: targets.fat, pct: percents.fat, unit: 'g' },
                     ].map((m) => (
                       <View
                         key={m.label}
@@ -434,9 +495,12 @@ export function NutritionScreen({ navigation, route }) {
                         <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
                           {m.label}
                         </Text>
-                        <Text style={[styles.cardTitle, { marginTop: 0 }]}>{m.cur ?? 0}</Text>
+                        <Text style={[styles.cardTitle, { marginTop: 0 }]}>
+                          {m.cur != null ? m.cur : '—'}
+                        </Text>
                         <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
                           / {m.tgt != null ? `${m.tgt} ${m.unit}` : `— ${m.unit}`}
+                          {m.pct != null ? ` · ${m.pct}%` : ''}
                         </Text>
                         <View
                           style={{
@@ -449,7 +513,7 @@ export function NutritionScreen({ navigation, route }) {
                         >
                           <View
                             style={{
-                              width: `${pct(m.cur, m.tgt)}%`,
+                              width: `${clampBarWidth(m.pct)}%`,
                               height: '100%',
                               backgroundColor: tokens.color.accent,
                             }}
@@ -462,43 +526,66 @@ export function NutritionScreen({ navigation, route }) {
                   <View
                     style={{
                       flexDirection: 'row',
-                      justifyContent: 'space-between',
+                      gap: 12,
                       paddingTop: 8,
                       borderTopWidth: 1,
                       borderTopColor: tokens.color.grid,
                     }}
                   >
-                    <View>
-                      <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>Total Gula</Text>
-                      <Text style={[styles.cardTitle, { marginTop: 0 }]}>
-                        {cSugar != null ? `${cSugar} g` : '—'}
-                      </Text>
-                    </View>
-                    <View>
-                      <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>Total Natrium</Text>
-                      <Text style={[styles.cardTitle, { marginTop: 0 }]}>
-                        {cSodium != null ? `${cSodium} mg` : '—'}
-                      </Text>
-                    </View>
+                    {[
+                      { label: 'Batas Gula Harian', cur: consumed.sugar, tgt: targets.sugar, pct: percents.sugar, unit: 'g' },
+                      { label: 'Batas Natrium Harian', cur: consumed.sodium, tgt: targets.sodium, pct: percents.sodium, unit: 'mg' },
+                    ].map((lim) => (
+                      <View key={lim.label} style={{ flex: 1, gap: 4 }}>
+                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
+                          {lim.label}
+                        </Text>
+                        <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16 }]}>
+                          {lim.cur != null ? `${lim.cur} / ${lim.tgt ?? '—'} ${lim.unit}` : 'Data belum lengkap'}
+                        </Text>
+                        <View
+                          style={{
+                            height: 4,
+                            borderRadius: tokens.radius.pill,
+                            backgroundColor: tokens.color.grid,
+                            overflow: 'hidden',
+                          }}
+                        >
+                          <View
+                            style={{
+                              width: `${clampBarWidth(lim.pct)}%`,
+                              height: '100%',
+                              backgroundColor:
+                                (lim.pct ?? 0) > 100 ? tokens.color.warning : tokens.color.accent,
+                            }}
+                          />
+                        </View>
+                      </View>
+                    ))}
                   </View>
 
-                  {incompleteCount > 0 && (
-                    <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                      {incompleteCount} catatan konsumsi belum lengkap.
+                  {hasIncompleteData && (
+                    <Text style={[styles.bodySmall, { marginTop: 0 }]} testID="incomplete-data-notice">
+                      {incompleteCount > 0
+                        ? `Data belum lengkap · ${incompleteCount} catatan tanpa detail gizi.`
+                        : 'Data belum lengkap · sebagian nilai gizi hari ini belum tercatat.'}
                     </Text>
                   )}
                 </View>
               </View>
+
+              {/* Peringatan Review Recommended di bawah Ringkasan Harian */}
+              {!isUrgent && renderSafetyAndProfessionals()}
 
               {plan?.targets ? (
                 <Card compact>
                   <Text style={styles.sectionTitle}>Target rencana aktif</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                     {[
-                      { label: 'Energi', value: tEnergy != null ? `${tEnergy} kkal` : '—' },
-                      { label: 'Protein', value: tProtein != null ? `${tProtein} g` : '—' },
-                      { label: 'Karbohidrat', value: tCarbs != null ? `${tCarbs} g` : '—' },
-                      { label: 'Lemak', value: tFat != null ? `${tFat} g` : '—' },
+                      { label: 'Energi', value: targets.energy != null ? `${targets.energy} kkal` : '—' },
+                      { label: 'Protein', value: targets.protein != null ? `${targets.protein} g` : '—' },
+                      { label: 'Karbohidrat', value: targets.carbs != null ? `${targets.carbs} g` : '—' },
+                      { label: 'Lemak', value: targets.fat != null ? `${targets.fat} g` : '—' },
                     ].map((cell) => (
                       <View
                         key={cell.label}
@@ -628,6 +715,349 @@ export function NutritionScreen({ navigation, route }) {
                   </View>
                 )}
               </Card>
+
+              {/* Rekomendasi Produk & Merek berbasis AmbatuNourish */}
+              <View style={{ gap: 10, marginTop: 4 }} testID="brand-recommendations-section">
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.sectionTitle}>Rekomendasi Produk & Merek</Text>
+                  <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                    Sesuai sisa target harian & batas gula/natrium Anda.
+                  </Text>
+                </View>
+
+                <View style={{ gap: 8 }}>
+                  <TextField
+                    label="Cari produk atau merek"
+                    value={productQuery}
+                    onChangeText={setProductQuery}
+                    placeholder="Contoh: Dada ayam, oat, shirataki"
+                  />
+                  <SecondaryButton
+                    title="Cari Rekomendasi Produk"
+                    onPress={() => loadRecommendations(productQuery)}
+                    loading={productsLoading}
+                  />
+                </View>
+
+                {productsError ? (
+                  <Card compact style={{ gap: 8 }}>
+                    <Text style={styles.error}>{productsError}</Text>
+                    <SecondaryButton
+                      title="Coba Muat Ulang Produk"
+                      onPress={() => loadRecommendations(productQuery)}
+                    />
+                  </Card>
+                ) : productsLoading ? (
+                  <Card compact>
+                    <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                      Memuat rekomendasi produk dan penilaian kecocokan...
+                    </Text>
+                  </Card>
+                ) : recommendations.length === 0 ? (
+                  <Card compact>
+                    <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16 }]}>
+                      Belum ada rekomendasi produk
+                    </Text>
+                    <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                      Coba kata kunci merek atau bahan lain untuk melihat kecocokan gizi.
+                    </Text>
+                  </Card>
+                ) : (
+                  recommendations.map(({ product, assessment }) => {
+                    const badge = mapSuitabilityBadge(
+                      assessment?.status ||
+                        assessment?.label ||
+                        assessment?.verdict ||
+                        assessment?.suitability,
+                    );
+                    const contribution = computeProductContribution(product, targets);
+                    const evidence = extractEvidenceSummary(assessment);
+                    const isSelected = selectedCompareIds.includes(product.id);
+                    const brandTitle = product.brand
+                      ? `${product.brand} · ${product.name}`
+                      : product.name;
+
+                    return (
+                      <View
+                        key={product.id}
+                        style={{
+                          backgroundColor: tokens.color.surface,
+                          borderRadius: tokens.radius.md,
+                          borderWidth: 1,
+                          borderColor: isSelected ? tokens.color.accent : tokens.color.border,
+                          padding: 14,
+                          gap: 8,
+                        }}
+                      >
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'flex-start',
+                            gap: 8,
+                          }}
+                        >
+                          <View style={{ flex: 1, gap: 2 }}>
+                            <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16 }]}>
+                              {brandTitle}
+                            </Text>
+                            <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
+                              {formatServingLabel(product)}
+                            </Text>
+                          </View>
+                          <View
+                            style={{
+                              paddingHorizontal: 8,
+                              paddingVertical: 4,
+                              borderRadius: tokens.radius.pill,
+                              backgroundColor: badge.bg,
+                              borderWidth: badge.border ? 1 : 0,
+                              borderColor: badge.border || 'transparent',
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontFamily: fontFamilies.bodyMedium,
+                                fontSize: 12,
+                                lineHeight: 16,
+                                color: badge.fg,
+                              }}
+                            >
+                              {badge.label}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View
+                          style={{
+                            backgroundColor: tokens.color.background,
+                            borderRadius: tokens.radius.sm,
+                            paddingHorizontal: 8,
+                            paddingVertical: 6,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontFamily: fontFamilies.bodyMedium,
+                              fontSize: 12,
+                              lineHeight: 16,
+                              color: tokens.color.text,
+                            }}
+                          >
+                            {contribution}
+                          </Text>
+                        </View>
+
+                        <Text style={[styles.bodySmall, { marginTop: 0 }]}>{evidence}</Text>
+
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 8,
+                            paddingTop: 2,
+                          }}
+                        >
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() =>
+                              navigation.navigate(ROUTES.Progress, {
+                                prefillMeal: {
+                                  food_id: product.id,
+                                  name: brandTitle,
+                                },
+                              })
+                            }
+                            style={{ minHeight: 36, justifyContent: 'center' }}
+                          >
+                            <Text
+                              style={{
+                                fontFamily: fontFamilies.bodySemiBold,
+                                fontSize: 13,
+                                color: tokens.color.accent,
+                              }}
+                            >
+                              + Tambah ke Rencana Makan
+                            </Text>
+                          </Pressable>
+
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Bandingkan ${brandTitle}`}
+                            onPress={() => toggleCompareProduct(product.id)}
+                            style={{
+                              paddingHorizontal: 10,
+                              paddingVertical: 6,
+                              borderRadius: tokens.radius.sm,
+                              borderWidth: 1,
+                              borderColor: isSelected ? tokens.color.accent : tokens.color.border,
+                              backgroundColor: isSelected
+                                ? tokens.color.accentBackground
+                                : tokens.color.surface,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontFamily: fontFamilies.bodyMedium,
+                                fontSize: 12,
+                                color: isSelected ? tokens.color.accent : tokens.color.text,
+                              }}
+                            >
+                              {isSelected ? '✓ Dipilih' : '+ Bandingkan'}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    );
+                  })
+                )}
+
+                {compareError ? <Text style={styles.error}>{compareError}</Text> : null}
+
+                {/* Baris CTA Bandingkan Produk (Maks. 3) & Catat Rencana Makan */}
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Bandingkan Produk"
+                    disabled={compareBusy}
+                    onPress={handleCompareProducts}
+                    style={{
+                      flex: 1,
+                      minHeight: 44,
+                      borderRadius: tokens.radius.sm,
+                      borderWidth: 1,
+                      borderColor: tokens.color.border,
+                      backgroundColor: tokens.color.surface,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      paddingHorizontal: 10,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: fontFamilies.bodySemiBold,
+                        fontSize: 13,
+                        color: tokens.color.text,
+                        textAlign: 'center',
+                      }}
+                    >
+                      {compareBusy
+                        ? 'Membandingkan...'
+                        : `Bandingkan (${selectedCompareIds.length}/3)`}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Catat Rencana Makan"
+                    onPress={() => navigation.navigate(ROUTES.Progress)}
+                    style={{
+                      flex: 1,
+                      minHeight: 44,
+                      borderRadius: tokens.radius.sm,
+                      backgroundColor: tokens.color.primary,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      paddingHorizontal: 10,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: fontFamilies.bodySemiBold,
+                        fontSize: 13,
+                        color: tokens.color.textOnPrimary,
+                        textAlign: 'center',
+                      }}
+                    >
+                      Catat Rencana Makan
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {/* Hasil Perbandingan Produk (ComparisonColumn) */}
+                {comparisonColumns.length > 0 && (
+                  <Card compact style={{ gap: 10 }} testID="product-comparison-result">
+                    <TechnicalLabel>PERBANDINGAN PRODUK ({comparisonColumns.length})</TechnicalLabel>
+                    {comparisonColumns.map((col, idx) => {
+                      const colProduct = col.product || {};
+                      const colAssessment = col.assessment || col;
+                      const colFacts =
+                        col.nutrients ||
+                        colProduct.nutrients ||
+                        colProduct.nutritionFacts ||
+                        {};
+                      const colBadge = mapSuitabilityBadge(
+                        colAssessment?.status ||
+                          colAssessment?.label ||
+                          colAssessment?.verdict ||
+                          col.status,
+                      );
+                      const colName = colProduct.brand
+                        ? `${colProduct.brand} · ${colProduct.name}`
+                        : colProduct.name || `Produk ${idx + 1}`;
+                      const energyVal = pickNum(
+                        colFacts.caloriesKcal,
+                        colFacts.energyKcal,
+                        colFacts.calories,
+                      );
+                      const proteinVal = pickNum(colFacts.proteinG, colFacts.protein);
+                      const sugarVal = pickNum(colFacts.sugarG, colFacts.sugar);
+                      const sodiumVal = pickNum(colFacts.sodiumMg, colFacts.sodium);
+
+                      return (
+                        <View
+                          key={col.productId || colProduct.id || idx}
+                          style={{
+                            backgroundColor: tokens.color.background,
+                            borderRadius: tokens.radius.sm,
+                            padding: 10,
+                            gap: 4,
+                          }}
+                        >
+                          <View
+                            style={{
+                              flexDirection: 'row',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: 8,
+                            }}
+                          >
+                            <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 14, flex: 1 }]}>
+                              {colName}
+                            </Text>
+                            <View
+                              style={{
+                                paddingHorizontal: 8,
+                                paddingVertical: 2,
+                                borderRadius: tokens.radius.pill,
+                                backgroundColor: colBadge.bg,
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontFamily: fontFamilies.bodyMedium,
+                                  fontSize: 11,
+                                  color: colBadge.fg,
+                                }}
+                              >
+                                {colBadge.label}
+                              </Text>
+                            </View>
+                          </View>
+                          <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
+                            {`Energi: ${energyVal != null ? `${energyVal} kkal` : '—'} · Protein: ${proteinVal != null ? `${proteinVal} g` : '—'} · Gula: ${sugarVal != null ? `${sugarVal} g` : '—'} · Natrium: ${sodiumVal != null ? `${sodiumVal} mg` : '—'}`}
+                          </Text>
+                          <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
+                            {extractEvidenceSummary(colAssessment)}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </Card>
+                )}
+              </View>
 
               <ProviderAttribution>Sumber: AmbatuNourish API</ProviderAttribution>
             </>

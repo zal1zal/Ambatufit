@@ -4,12 +4,14 @@ export class ApiError extends Error {
     code = 'network_error',
     requestId = null,
     message = 'Layanan sedang tidak dapat dihubungi.',
+    data = null,
   } = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.data = data;
   }
 }
 export function userMessage(error) {
@@ -22,7 +24,7 @@ export function userMessage(error) {
   if (error?.status === 429) return 'Terlalu banyak permintaan. Coba lagi sebentar.';
   if (error?.status === 500)
     return 'Terjadi kendala pada server. Silakan coba beberapa saat lagi.';
-  if (error?.status === 503)
+  if (error?.status === 502 || error?.status === 503 || error?.status === 504)
     return 'Layanan sedang tidak tersedia sementara karena kendala jaringan atau server. Silakan coba lagi nanti.';
   if (error?.code === 'not_configured') return 'Layanan mitra belum terhubung untuk demo ini.';
   return error?.message || 'Terjadi kendala jaringan. Silakan coba lagi.';
