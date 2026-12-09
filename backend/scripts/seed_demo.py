@@ -17,6 +17,8 @@ from app.db import (
     init_db,
     User,
     HealthProfile,
+    Assessment,
+    MonitoringEntry,
     Professional,
     ProfessionalSlot,
     MedicationCatalogItem,
@@ -71,40 +73,258 @@ def _upsert_extra_otc_medications(db):
     print(f"OTC medication catalog check complete (+{added} added).")
 
 
-def _ensure_demo_slots(db):
-    now = datetime.utcnow().replace(minute=0, second=0, microsecond=0)
+DEMO_PROFESSIONALS = [
+    (
+        "pro-doc-001",
+        "dr.budi.santoso@ambatufit.local",
+        "DoctorPass123!",
+        "dr. Budi Santoso, Sp.KO (Spesialis Kedokteran Olahraga)",
+        "doctor",
+        "Dokter spesialis kedokteran olahraga dengan keahlian penanganan cedera fisik, pencegahan cedera, dan evaluasi keluhan muskuloskeletal pasca olahraga.",
+    ),
+    (
+        "pro-doc-002",
+        "dr.nadia.kusuma@ambatufit.local",
+        "DoctorPass123!",
+        "dr. Nadia Kusuma, Sp.PD (Spesialis Penyakit Dalam)",
+        "doctor",
+        "Dokter spesialis penyakit dalam yang menangani keluhan lambung/GERD, pengendalian tekanan darah, metabolisme gula darah, dan kesehatan metabolik harian.",
+    ),
+    (
+        "pro-doc-003",
+        "dr.reza.pratama@ambatufit.local",
+        "DoctorPass123!",
+        "dr. Reza Pratama, Sp.KFR (Spesialis Rehabilitasi Medik)",
+        "doctor",
+        "Dokter spesialis kedokteran fisik dan rehabilitasi dengan fokus pemulihan postur skoliosis, nyeri punggung bawah, cedera lutut, dan program latihan aman.",
+    ),
+    (
+        "pro-doc-004",
+        "dr.ratna.wulandari@ambatufit.local",
+        "DoctorPass123!",
+        "dr. Ratna Wulandari (Dokter Umum & Kesehatan Preventif)",
+        "doctor",
+        "Dokter umum untuk triase keluhan awal, ISPA ringan, gangguan tidur, manajemen stres, serta konsultasi keamanan penggunaan obat bebas (OTC).",
+    ),
+    (
+        "pro-diet-001",
+        "siti.aminah.sgz@ambatufit.local",
+        "DietitianPass123!",
+        "Siti Aminah, S.Gz, RD (Ahli Gizi Kebugaran)",
+        "dietitian",
+        "Ahli gizi teregistrasi dengan fokus pada perencanaan menu gizi seimbang, manajemen berat badan, dan kecukupan makronutrisi harian.",
+    ),
+    (
+        "pro-diet-002",
+        "bagus.wibowo.sgz@ambatufit.local",
+        "DietitianPass123!",
+        "Bagus Wibowo, S.Gz, M.Gizi (Ahli Gizi Klinis & Olahraga)",
+        "dietitian",
+        "Ahli gizi klinis dengan fokus pada diet ramah lambung/hipertensi, pemulihan otot tinggi protein, serta penyesuaian menu untuk alergi makanan.",
+    ),
+]
+
+
+def _ensure_demo_professionals(db):
+    now = datetime.utcnow()
     added = 0
-    for day_offset in range(1, 5):
-        day_base = now + timedelta(days=day_offset)
-        for hour_idx, hour in enumerate((9, 14), 1):
-            start_dt = day_base.replace(hour=hour)
-            doc_id = f"slot-doc-d{day_offset}-{hour_idx}"
-            if not db.query(ProfessionalSlot).filter(ProfessionalSlot.id == doc_id).first():
-                db.add(
-                    ProfessionalSlot(
-                        id=doc_id,
-                        professional_id="pro-doc-001",
-                        starts_at=start_dt,
-                        ends_at=start_dt + timedelta(hours=1),
-                        is_available=True,
-                    )
+    for pro_id, email, password, display_name, specialty, description in DEMO_PROFESSIONALS:
+        if not db.query(User).filter(User.id == pro_id).first():
+            db.add(
+                User(
+                    id=pro_id,
+                    email=email,
+                    display_name=display_name,
+                    password_hash=hash_password(password),
+                    role="professional",
+                    created_at=now,
                 )
-                added += 1
-            diet_id = f"slot-diet-d{day_offset}-{hour_idx}"
-            if not db.query(ProfessionalSlot).filter(ProfessionalSlot.id == diet_id).first():
-                db.add(
-                    ProfessionalSlot(
-                        id=diet_id,
-                        professional_id="pro-diet-001",
-                        starts_at=start_dt,
-                        ends_at=start_dt + timedelta(hours=1),
-                        is_available=True,
-                    )
+            )
+        if not db.query(Professional).filter(Professional.id == pro_id).first():
+            db.add(
+                Professional(
+                    id=pro_id,
+                    display_name=display_name,
+                    specialty=specialty,
+                    description=description,
+                    is_active=True,
                 )
-                added += 1
+            )
+            added += 1
     if added:
         db.commit()
     return added
+
+
+def _ensure_demo_slots(db):
+    now = datetime.utcnow().replace(minute=0, second=0, microsecond=0)
+    added = 0
+    slot_hours = (9, 11, 14, 16)
+    for pro_id, *_ in DEMO_PROFESSIONALS:
+        for day_offset in range(1, 8):
+            day_base = now + timedelta(days=day_offset)
+            for hour in slot_hours:
+                start_dt = day_base.replace(hour=hour)
+                slot_id = f"slot-{pro_id}-d{day_offset}-h{hour:02d}"
+                if not db.query(ProfessionalSlot).filter(ProfessionalSlot.id == slot_id).first():
+                    db.add(
+                        ProfessionalSlot(
+                            id=slot_id,
+                            professional_id=pro_id,
+                            starts_at=start_dt,
+                            ends_at=start_dt + timedelta(hours=1),
+                            is_available=True,
+                        )
+                    )
+                    added += 1
+    if added:
+        db.commit()
+    return added
+
+
+def _ensure_demo_user_rich_data(db):
+    now = datetime.utcnow()
+    user = db.query(User).filter(User.email == "pengguna.demo@ambatufit.local").first()
+    if not user:
+        user = User(
+            id="u-demo-001",
+            email="pengguna.demo@ambatufit.local",
+            display_name="Raka Pratama",
+            password_hash=hash_password("DemoPass123!"),
+            role="user",
+            created_at=now,
+        )
+        db.add(user)
+        db.flush()
+    elif not user.display_name:
+        user.display_name = "Raka Pratama"
+
+    profile = db.query(HealthProfile).filter(HealthProfile.user_id == user.id).first()
+    if not profile:
+        profile = HealthProfile(
+            user_id=user.id,
+            display_name="Raka Pratama",
+            age_years=22,
+            sex_for_model="M",
+            height_cm=172,
+            weight_kg=68.0,
+            city="Bandung",
+            daily_activity_level="moderately_active",
+            preferred_intensity="moderate",
+            busy_hours="08:00-17:00",
+            preferred_workout_time="evening",
+            sleep_window="22:30-06:00",
+            allergies_json=json.dumps(["kacang tanah"], ensure_ascii=False),
+            personal_notes="Ingin menjaga stamina harian, memperbaiki kualitas tidur, dan rutin olahraga ringan.",
+            onboarding_completed=True,
+            health_goal="active_lifestyle",
+            dietary_preferences_json=json.dumps(["high_protein", "balanced_meals"]),
+            activity_preferences_json=json.dumps(["walking", "cycling", "gym"]),
+            known_conditions_json="[]",
+            updated_at=now,
+        )
+        db.add(profile)
+    else:
+        if not profile.display_name:
+            profile.display_name = user.display_name or "Raka Pratama"
+        if profile.age_years is None:
+            profile.age_years = 22
+        if not profile.sex_for_model or profile.sex_for_model == "unknown":
+            profile.sex_for_model = "M"
+        if profile.height_cm is None:
+            profile.height_cm = 172
+        if profile.weight_kg is None:
+            profile.weight_kg = 68.0
+        if not profile.city:
+            profile.city = "Bandung"
+        if not profile.daily_activity_level:
+            profile.daily_activity_level = "moderately_active"
+        if not profile.preferred_intensity:
+            profile.preferred_intensity = "moderate"
+        if not profile.busy_hours:
+            profile.busy_hours = "08:00-17:00"
+        if not profile.preferred_workout_time:
+            profile.preferred_workout_time = "evening"
+        if not profile.sleep_window:
+            profile.sleep_window = "22:30-06:00"
+        if not profile.personal_notes:
+            profile.personal_notes = "Ingin menjaga stamina harian, memperbaiki kualitas tidur, dan rutin olahraga ringan."
+        profile.onboarding_completed = True
+
+    added_mon = 0
+    if db.query(MonitoringEntry).filter(MonitoringEntry.user_id == user.id).count() == 0:
+        demo_entries = [
+            (
+                "mon-demo-001",
+                now - timedelta(days=2),
+                "Tidur 7 jam, minum 7 gelas air putih, dan jalan santai sore 25 menit. Badan terasa lebih bugar.",
+                ["bugar", "jalan_santai"],
+                ["Oatmeal + susu rendah lemak", "Nasi + dada ayam panggang + sayur"],
+            ),
+            (
+                "mon-demo-002",
+                now - timedelta(days=1),
+                "Tidur 6,5 jam, minum 6 gelas air. Bahu agak pegal setelah kuliah seharian, sudah peregangan 15 menit.",
+                ["pegal_ringan", "peregangan"],
+                ["Roti gandum + telur rebus", "Ikan kembung + tempe + brokoli"],
+            ),
+            (
+                "mon-demo-003",
+                now - timedelta(hours=3),
+                "Tidur 7,5 jam, minum 8 gelas air. Energi stabil dan siap latihan ringan sore ini.",
+                ["energi_stabil", "tidur_cukup"],
+                ["Yogurt plain + pisang", "Nasi merah + tahu tempe + tumis bayam"],
+            ),
+        ]
+        for mid, rec_at, note, tags, meals in demo_entries:
+            db.add(
+                MonitoringEntry(
+                    id=mid,
+                    user_id=user.id,
+                    recorded_at=rec_at,
+                    wellbeing_note=note,
+                    symptom_tags_json=json.dumps(tags, ensure_ascii=False),
+                    meal_logs_json=json.dumps(meals, ensure_ascii=False),
+                )
+            )
+            added_mon += 1
+
+    added_assess = 0
+    if db.query(Assessment).filter(Assessment.user_id == user.id).count() == 0:
+        db.add(
+            Assessment(
+                id="asm-demo-001",
+                user_id=user.id,
+                status="completed",
+                duration_days=2,
+                notes="Pegal otot ringan di bahu dan punggung atas setelah duduk lama di depan laptop.",
+                summary="Keluhan mengarah pada kelelahan otot ringan akibat postur duduk berkepanjangan tanpa tanda bahaya darurat.",
+                general_information_json=json.dumps(
+                    [
+                        "Kelelahan otot bahu/punggung atas sering dipicu duduk lama tanpa jeda peregangan.",
+                        "Peregangan berkala tiap 45 menit, kompres hangat, dan hidrasi cukup membantu pemulihan.",
+                    ],
+                    ensure_ascii=False,
+                ),
+                follow_up_actions_json=json.dumps(
+                    [
+                        "Lakukan peregangan leher dan bahu 10-15 menit pagi dan sore.",
+                        "Pantau intensitas keluhan selama 2-3 hari di tab Perkembangan; konsultasikan ke dokter bila nyeri menjalar atau tidak membaik.",
+                    ],
+                    ensure_ascii=False,
+                ),
+                safety_level="none",
+                safety_message="",
+                safety_rule_ids_json="[]",
+                ml_status="completed",
+                model_version="demo-seed-v1",
+                created_at=now - timedelta(days=1),
+            )
+        )
+        added_assess += 1
+
+    db.commit()
+    return added_mon, added_assess
 
 
 def seed_database():
@@ -114,72 +334,13 @@ def seed_database():
 
     try:
         _upsert_extra_otc_medications(db)
-        if db.query(User).filter(User.email == "pengguna.demo@ambatufit.local").first():
-            added_slots = _ensure_demo_slots(db)
-            print(f"Database already seeded (+{added_slots} consultation slots ensured).")
-            return
-
-        print("Seeding synthetic demo accounts...")
-        user = User(
-            id="u-demo-001",
-            email="pengguna.demo@ambatufit.local",
-            password_hash=hash_password("DemoPass123!"),
-            role="user",
-            created_at=datetime.utcnow(),
+        added_pros = _ensure_demo_professionals(db)
+        added_slots = _ensure_demo_slots(db)
+        added_mon, added_assess = _ensure_demo_user_rich_data(db)
+        print(
+            f"Demo seed complete (+{added_pros} professionals, +{added_slots} slots, "
+            f"+{added_mon} monitoring entries, +{added_assess} assessments)."
         )
-        db.add(user)
-
-        profile = HealthProfile(
-            user_id="u-demo-001",
-            age_years=22,
-            sex_for_model="unknown",
-            health_goal="general_wellbeing",
-            dietary_preferences_json='["balanced_meals"]',
-            activity_preferences_json='["walking", "cycling"]',
-            known_conditions_json='[]',
-            updated_at=datetime.utcnow(),
-        )
-        db.add(profile)
-
-        pro_doctor = User(
-            id="pro-doc-001",
-            email="dr.budi.santoso@ambatufit.local",
-            password_hash=hash_password("DoctorPass123!"),
-            role="professional",
-            created_at=datetime.utcnow(),
-        )
-        db.add(pro_doctor)
-
-        doc_profile = Professional(
-            id="pro-doc-001",
-            display_name="dr. Budi Santoso, Sp.KO (Spesialis Kedokteran Olahraga)",
-            specialty="doctor",
-            description="Dokter spesialis kedokteran olahraga dengan keahlian penanganan cedera fisik, pencegahan cedera, dan evaluasi keluhan muskuloskeletal pasca olahraga.",
-            is_active=True,
-        )
-        db.add(doc_profile)
-
-        pro_diet = User(
-            id="pro-diet-001",
-            email="siti.aminah.sgz@ambatufit.local",
-            password_hash=hash_password("DietitianPass123!"),
-            role="professional",
-            created_at=datetime.utcnow(),
-        )
-        db.add(pro_diet)
-
-        diet_profile = Professional(
-            id="pro-diet-001",
-            display_name="Siti Aminah, S.Gz, RD (Ahli Gizi Kebugaran)",
-            specialty="dietitian",
-            description="Ahli gizi teregistrasi dengan fokus pada perencanaan menu gizi seimbang, manajemen berat badan, dan asupan makronutrisi harian.",
-            is_active=True,
-        )
-        db.add(diet_profile)
-
-        db.commit()
-        _ensure_demo_slots(db)
-        print("Synthetic demo database successfully seeded!")
     except Exception as e:
         db.rollback()
         print(f"Error seeding database: {e}")
