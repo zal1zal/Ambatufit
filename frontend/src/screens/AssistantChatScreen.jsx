@@ -20,6 +20,7 @@ import {
   ScreenState,
   SecondaryButton,
   StatusBadge,
+  SuccessNotice,
   TextField,
   TechnicalLabel,
   cleanWebCitations,
@@ -49,6 +50,7 @@ export function AssistantChatScreen({ navigation, route }) {
   const [messagesError, setMessagesError] = useState('');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const skipFetchForConv = useRef(null);
 
@@ -93,11 +95,13 @@ export function AssistantChatScreen({ navigation, route }) {
   const startNew = async () => {
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       const created = await ApiService.conversations.create();
       skipFetchForConv.current = created.id;
       setActiveConvId(created.id);
       setMessages([]);
+      setNotice('Percakapan baru siap digunakan.');
       convList.reload();
     } catch (e) {
       setError(getError(e));
@@ -143,6 +147,7 @@ export function AssistantChatScreen({ navigation, route }) {
   const removeConversation = async (idToRemove) => {
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       await ApiService.conversations.remove(idToRemove);
       if (activeConvId === idToRemove) {
@@ -150,6 +155,7 @@ export function AssistantChatScreen({ navigation, route }) {
         setActiveConvId(nextConv ? nextConv.id : null);
         if (!nextConv) setMessages([]);
       }
+      setNotice('Percakapan berhasil dihapus.');
       convList.reload();
     } catch (e) {
       setError(getError(e));
@@ -164,6 +170,7 @@ export function AssistantChatScreen({ navigation, route }) {
       route={route || { name: ROUTES.AssistantChat }}
       title="Asisten Kesehatan"
     >
+      <SuccessNotice message={notice} onDismiss={() => setNotice('')} />
       <AccordionSection
         title={`Riwayat Percakapan (${convs.length})`}
         summary="Buka atau buat percakapan baru"

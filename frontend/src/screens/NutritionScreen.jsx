@@ -15,6 +15,7 @@ import {
   SecondaryButton,
   ServiceStatusNotice,
   StatusBadge,
+  SuccessNotice,
   TextField,
   TechnicalLabel,
   extractImageUrl,
@@ -34,6 +35,14 @@ import {
   mapTargetSourceLabel,
   pickNum,
 } from '../services/nutritionHelpers';
+
+const NUTRITION_RECOMMENDATION_PRESETS = [
+  { label: 'Semua', query: '' },
+  { label: 'Tinggi Protein', query: 'ayam' },
+  { label: 'Sarapan & Oat', query: 'oat' },
+  { label: 'Buah & Sayur', query: 'sayur' },
+  { label: 'Camilan Ringan', query: 'bar' },
+];
 
 function todayJakartaISO() {
   const now = new Date();
@@ -71,6 +80,7 @@ export function NutritionScreen({ navigation, route }) {
 
   // Rekomendasi Produk & Merek (AmbatuNourish)
   const [productQuery, setProductQuery] = useState('');
+  const [activeRecPreset, setActiveRecPreset] = useState('Semua');
   const [productsLoading, setProductsLoading] = useState(false);
   const [productsError, setProductsError] = useState('');
   const [recommendations, setRecommendations] = useState([]);
@@ -143,27 +153,34 @@ export function NutritionScreen({ navigation, route }) {
         plansList.find((p) => p?.status === 'active') || plansList[0] || null;
       const t = activePlan?.nutrition?.targets || null;
       if (activePlan) {
+        const kcal = t?.daily_calories_kcal ?? t?.calories_kcal ?? t?.caloriesKcal ?? null;
+        const prot = t?.protein_g ?? t?.proteinG ?? null;
+        const carb = t?.carbs_g ?? t?.carbsG ?? null;
+        const fat = t?.fat_g ?? t?.fatG ?? null;
+        const sugarLim = t?.sugar_limit_g ?? t?.max_sugar_g ?? t?.sugarLimitG ?? null;
+        const sodiumLim = t?.sodium_limit_mg ?? t?.max_sodium_mg ?? t?.sodiumLimitMg ?? null;
         setPlan({
           sourceName: 'Rencana Gizi AmbatuFit',
           version: activePlan.version || 1,
+          updatedAt: activePlan.updated_at || null,
           targets: t
             ? {
-                caloriesKcal: t.calories_kcal ?? null,
-                proteinG: t.protein_g ?? null,
-                carbsG: t.carbs_g ?? null,
-                fatG: t.fat_g ?? null,
+                caloriesKcal: kcal,
+                proteinG: prot,
+                carbsG: carb,
+                fatG: fat,
               }
             : {},
         });
         if (t) {
           setDailyTargets({
             source: 'NUTRITION_PLAN',
-            caloriesKcal: t.calories_kcal ?? null,
-            proteinG: t.protein_g ?? null,
-            carbsG: t.carbs_g ?? null,
-            fatG: t.fat_g ?? null,
-            sugarLimitG: t.max_sugar_g ?? null,
-            sodiumLimitMg: t.max_sodium_mg ?? null,
+            caloriesKcal: kcal,
+            proteinG: prot,
+            carbsG: carb,
+            fatG: fat,
+            sugarLimitG: sugarLim,
+            sodiumLimitMg: sodiumLim,
           });
         }
         if (activePlan.safety_level && activePlan.safety_level !== 'none') {
@@ -654,7 +671,11 @@ export function NutritionScreen({ navigation, route }) {
                           {lim.label}
                         </Text>
                         <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16 }]}>
-                          {lim.cur != null ? `${lim.cur} / ${lim.tgt ?? '—'} ${lim.unit}` : 'Data belum lengkap'}
+                          {lim.cur != null
+                            ? `${lim.cur} / ${lim.tgt ?? '—'} ${lim.unit}`
+                            : usingIntegrationMode && lim.tgt != null
+                              ? `Maks. ${lim.tgt} ${lim.unit} / hari`
+                              : 'Data belum lengkap'}
                         </Text>
                         <View
                           style={{
@@ -725,6 +746,7 @@ export function NutritionScreen({ navigation, route }) {
                 </AccordionSection>
               ) : null}
 
+              {(!usingIntegrationMode || preference) && (
               <Card compact style={{ gap: 10 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Text style={styles.sectionTitle}>Preferensi gizi</Text>
@@ -794,7 +816,7 @@ export function NutritionScreen({ navigation, route }) {
                         <Text style={[styles.bodySmall, { marginTop: 0 }]}>Belum ada bahan dihindari.</Text>
                       )}
                     </View>
-                    {prefNotice ? <StatusBadge label={prefNotice} variant="active" /> : null}
+                    <SuccessNotice message={prefNotice} onDismiss={() => setPrefNotice('')} />
                   </>
                 ) : (
                   <View style={{ gap: 10 }}>
@@ -827,21 +849,67 @@ export function NutritionScreen({ navigation, route }) {
                   </View>
                 )}
               </Card>
+              )}
 
               {/* Rekomendasi Produk & Merek berbasis AmbatuNourish */}
               <View style={{ gap: 10, marginTop: 4 }} testID="brand-recommendations-section">
                 <View style={{ gap: 4 }}>
                   <Text style={styles.sectionTitle}>Rekomendasi Produk & Merek</Text>
                   <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                    Sesuai sisa target harian & batas gula/natrium Anda.
+                    {usingIntegrationMode
+                      ? 'Referensi produk pangan dari AmbatuNourish untuk rencana makan Anda.'
+                      : 'Sesuai sisa target harian & batas gula/natrium Anda.'}
                   </Text>
+                </View>
+
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {NUTRITION_RECOMMENDATION_PRESETS.map((preset) => {
+                    const selected = activeRecPreset === preset.label;
+                    return (
+                      <Pressable
+                        key={preset.label}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        onPress={() => {
+                          setActiveRecPreset(preset.label);
+                          setProductQuery(preset.query);
+                          loadRecommendations(preset.query);
+                        }}
+                        style={{
+                          minHeight: 44,
+                          justifyContent: 'center',
+                          paddingHorizontal: 14,
+                          paddingVertical: 8,
+                          borderRadius: tokens.radius.pill,
+                          borderWidth: 1,
+                          borderColor: selected ? tokens.color.accent : tokens.color.border,
+                          backgroundColor: selected
+                            ? tokens.color.accentBackground
+                            : tokens.color.surface,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: fontFamilies.bodySemiBold,
+                            fontSize: 13,
+                            color: selected ? tokens.color.accent : tokens.color.text,
+                          }}
+                        >
+                          {selected ? `✓ ${preset.label}` : preset.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
 
                 <View style={{ gap: 8 }}>
                   <TextField
                     label="Cari produk atau merek"
                     value={productQuery}
-                    onChangeText={setProductQuery}
+                    onChangeText={(txt) => {
+                      setActiveRecPreset('');
+                      setProductQuery(txt);
+                    }}
                     placeholder="Contoh: Dada ayam, oat, shirataki"
                   />
                   <SecondaryButton
@@ -889,74 +957,95 @@ export function NutritionScreen({ navigation, route }) {
                       ? `${product.brand} · ${product.name}`
                       : product.name;
 
+                    const facts = product?.nutrients || product?.nutritionFacts || {};
+                    const macroCells = [
+                      facts.caloriesKcal != null || facts.energyKcal != null || facts.calories != null
+                        ? {
+                            label: 'Energi',
+                            value: `${pickNum(facts.caloriesKcal, facts.energyKcal, facts.calories)} kkal`,
+                          }
+                        : null,
+                      facts.proteinG != null || facts.protein != null
+                        ? { label: 'Protein', value: `${pickNum(facts.proteinG, facts.protein)} g` }
+                        : null,
+                      facts.carbsG != null || facts.carbohydratesG != null || facts.carbs != null
+                        ? {
+                            label: 'Karbohidrat',
+                            value: `${pickNum(facts.carbsG, facts.carbohydratesG, facts.carbs)} g`,
+                          }
+                        : null,
+                      facts.fatG != null || facts.fat != null
+                        ? { label: 'Lemak', value: `${pickNum(facts.fatG, facts.fat)} g` }
+                        : null,
+                    ].filter(Boolean);
+
                     return (
                       <View
                         key={product.id}
                         style={{
                           backgroundColor: tokens.color.surface,
                           borderRadius: tokens.radius.md,
-                          borderWidth: 1,
+                          borderWidth: isSelected ? 1.5 : 1,
                           borderColor: isSelected ? tokens.color.accent : tokens.color.border,
                           padding: 14,
-                          gap: 8,
+                          gap: 10,
                         }}
                       >
-                        <View
-                          style={{
-                            flexDirection: 'row',
-                            justifyContent: 'space-between',
-                            alignItems: 'flex-start',
-                            gap: 10,
-                          }}
-                        >
+                        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
                           <NutritionCategoryVisual
                             name={brandTitle}
                             category={product.category}
                             imageUrl={extractImageUrl(product)}
-                            size={54}
+                            size={64}
                           />
-                          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                            <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16 }]}>
+                          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                            <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16, lineHeight: 22 }]}>
                               {brandTitle}
                             </Text>
-                            <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13, lineHeight: 18 }]}>
-                              {formatServingLabel(product)}
-                            </Text>
-                          </View>
-                          <View
-                            style={{
-                              paddingHorizontal: 10,
-                              paddingVertical: 4,
-                              borderRadius: tokens.radius.pill,
-                              backgroundColor: badge.bg,
-                              borderWidth: badge.border ? 1 : 0,
-                              borderColor: badge.border || 'transparent',
-                            }}
-                          >
-                            <Text
-                              style={{
-                                fontFamily: fontFamilies.bodySemiBold,
-                                fontSize: 13,
-                                lineHeight: 18,
-                                color: badge.fg,
-                              }}
-                            >
-                              {badge.label}
-                            </Text>
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                              <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13, lineHeight: 18 }]}>
+                                {formatServingLabel(product)}
+                              </Text>
+                              {!usingIntegrationMode || assessment ? (
+                                <View
+                                  style={{
+                                    paddingHorizontal: 10,
+                                    paddingVertical: 3,
+                                    borderRadius: tokens.radius.pill,
+                                    backgroundColor: badge.bg,
+                                    borderWidth: badge.border ? 1 : 0,
+                                    borderColor: badge.border || 'transparent',
+                                  }}
+                                >
+                                  <Text
+                                    style={{
+                                      fontFamily: fontFamilies.bodySemiBold,
+                                      fontSize: 12,
+                                      lineHeight: 16,
+                                      color: badge.fg,
+                                    }}
+                                  >
+                                    {badge.label}
+                                  </Text>
+                                </View>
+                              ) : null}
+                            </View>
                           </View>
                         </View>
 
                         <View
                           style={{
                             backgroundColor: tokens.color.background,
+                            borderLeftWidth: 3,
+                            borderLeftColor: tokens.color.accent,
                             borderRadius: tokens.radius.sm,
-                            paddingHorizontal: 10,
+                            paddingHorizontal: 12,
                             paddingVertical: 8,
                           }}
                         >
                           <Text
                             style={{
-                              fontFamily: fontFamilies.bodyMedium,
+                              fontFamily: fontFamilies.bodySemiBold,
                               fontSize: 14,
                               lineHeight: 20,
                               color: tokens.color.text,
@@ -966,7 +1055,46 @@ export function NutritionScreen({ navigation, route }) {
                           </Text>
                         </View>
 
-                        <Text style={[styles.bodySmall, { marginTop: 0 }]}>{evidence}</Text>
+                        {usingIntegrationMode && !assessment && macroCells.length > 0 ? (
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                            {macroCells.map((cell) => (
+                              <View
+                                key={cell.label}
+                                style={{
+                                  flexGrow: 1,
+                                  minWidth: '45%',
+                                  backgroundColor: tokens.color.background,
+                                  borderRadius: tokens.radius.sm,
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 6,
+                                  flexDirection: 'row',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                }}
+                              >
+                                <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>
+                                  {cell.label}
+                                </Text>
+                                <Text
+                                  style={{
+                                    fontFamily: fontFamilies.bodySemiBold,
+                                    fontSize: 14,
+                                    color: tokens.color.text,
+                                  }}
+                                >
+                                  {cell.value}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
+                        ) : null}
+
+                        {!usingIntegrationMode || assessment ? (
+                          <Text style={[styles.bodySmall, { marginTop: 0, lineHeight: 20 }]}>
+                            {evidence}
+                          </Text>
+                        ) : null}
 
                         <View
                           style={{
@@ -975,7 +1103,9 @@ export function NutritionScreen({ navigation, route }) {
                             alignItems: 'center',
                             flexWrap: 'wrap',
                             gap: 8,
-                            paddingTop: 2,
+                            paddingTop: 10,
+                            borderTopWidth: 1,
+                            borderTopColor: tokens.color.grid,
                           }}
                         >
                           <Pressable
@@ -987,11 +1117,25 @@ export function NutritionScreen({ navigation, route }) {
                                   prefillMeal: {
                                     food_id: product.id,
                                     name: brandTitle,
+                                    calories_kcal: pickNum(
+                                      facts.caloriesKcal,
+                                      facts.energyKcal,
+                                      facts.calories,
+                                    ),
                                   },
                                 },
                               })
                             }
-                            style={{ minHeight: 44, justifyContent: 'center' }}
+                            style={{
+                              flexGrow: 1,
+                              minHeight: 44,
+                              justifyContent: 'center',
+                              alignItems: 'center',
+                              paddingHorizontal: 12,
+                              paddingVertical: 8,
+                              borderRadius: tokens.radius.sm,
+                              backgroundColor: tokens.color.accentBackground,
+                            }}
                           >
                             <Text
                               style={{
@@ -1004,33 +1148,35 @@ export function NutritionScreen({ navigation, route }) {
                             </Text>
                           </Pressable>
 
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`Bandingkan ${brandTitle}`}
-                            onPress={() => toggleCompareProduct(product.id)}
-                            style={{
-                              minHeight: 44,
-                              justifyContent: 'center',
-                              paddingHorizontal: 12,
-                              paddingVertical: 8,
-                              borderRadius: tokens.radius.sm,
-                              borderWidth: 1,
-                              borderColor: isSelected ? tokens.color.accent : tokens.color.border,
-                              backgroundColor: isSelected
-                                ? tokens.color.accentBackground
-                                : tokens.color.surface,
-                            }}
-                          >
-                            <Text
+                          {!usingIntegrationMode ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`Bandingkan ${brandTitle}`}
+                              onPress={() => toggleCompareProduct(product.id)}
                               style={{
-                                fontFamily: fontFamilies.bodySemiBold,
-                                fontSize: 13,
-                                color: isSelected ? tokens.color.accent : tokens.color.text,
+                                minHeight: 44,
+                                justifyContent: 'center',
+                                paddingHorizontal: 14,
+                                paddingVertical: 8,
+                                borderRadius: tokens.radius.sm,
+                                borderWidth: 1,
+                                borderColor: isSelected ? tokens.color.accent : tokens.color.border,
+                                backgroundColor: isSelected
+                                  ? tokens.color.accentBackground
+                                  : tokens.color.surface,
                               }}
                             >
-                              {isSelected ? '✓ Dipilih' : '+ Bandingkan'}
-                            </Text>
-                          </Pressable>
+                              <Text
+                                style={{
+                                  fontFamily: fontFamilies.bodySemiBold,
+                                  fontSize: 13,
+                                  color: isSelected ? tokens.color.accent : tokens.color.text,
+                                }}
+                              >
+                                {isSelected ? '✓ Dipilih' : '+ Bandingkan'}
+                              </Text>
+                            </Pressable>
+                          ) : null}
                         </View>
                       </View>
                     );
@@ -1041,36 +1187,38 @@ export function NutritionScreen({ navigation, route }) {
 
                 {/* Baris CTA Bandingkan Produk (Maks. 3) & Catat Rencana Makan */}
                 <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Bandingkan Produk"
-                    disabled={compareBusy}
-                    onPress={handleCompareProducts}
-                    style={{
-                      flex: 1,
-                      minHeight: 44,
-                      borderRadius: tokens.radius.sm,
-                      borderWidth: 1,
-                      borderColor: tokens.color.border,
-                      backgroundColor: tokens.color.surface,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      paddingHorizontal: 10,
-                    }}
-                  >
-                    <Text
+                  {!usingIntegrationMode ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Bandingkan Produk"
+                      disabled={compareBusy}
+                      onPress={handleCompareProducts}
                       style={{
-                        fontFamily: fontFamilies.bodySemiBold,
-                        fontSize: 13,
-                        color: tokens.color.text,
-                        textAlign: 'center',
+                        flex: 1,
+                        minHeight: 44,
+                        borderRadius: tokens.radius.sm,
+                        borderWidth: 1,
+                        borderColor: tokens.color.border,
+                        backgroundColor: tokens.color.surface,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        paddingHorizontal: 10,
                       }}
                     >
-                      {compareBusy
-                        ? 'Membandingkan...'
-                        : `Bandingkan (${selectedCompareIds.length}/3)`}
-                    </Text>
-                  </Pressable>
+                      <Text
+                        style={{
+                          fontFamily: fontFamilies.bodySemiBold,
+                          fontSize: 13,
+                          color: tokens.color.text,
+                          textAlign: 'center',
+                        }}
+                      >
+                        {compareBusy
+                          ? 'Membandingkan...'
+                          : `Bandingkan (${selectedCompareIds.length}/3)`}
+                      </Text>
+                    </Pressable>
+                  ) : null}
 
                   <Pressable
                     accessibilityRole="button"

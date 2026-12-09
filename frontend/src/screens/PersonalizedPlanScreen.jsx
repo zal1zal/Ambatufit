@@ -18,12 +18,11 @@ import {
   DarkHeroCard,
   NutritionCategoryVisual,
   PrimaryButton,
-  ProviderAttribution,
   SafetyNotice,
   SecondaryButton,
-  ServiceStatusNotice,
   SimpleTable,
   StatusBadge,
+  SuccessNotice,
   TextField,
   cleanWebCitations,
   extractImageUrl,
@@ -81,6 +80,7 @@ export function PersonalizedPlanScreen({ navigation, route }) {
   const generateDraft = async () => {
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       const p = await ApiService.plans.createDraft({
         ...(complaint.trim() ? { reported_complaint: complaint.trim() } : {}),
@@ -94,6 +94,7 @@ export function PersonalizedPlanScreen({ navigation, route }) {
           : {}),
       });
       setSelectedPlan(p);
+      setNotice('Draf rencana personal berhasil dibuat.');
       planList.reload();
     } catch (e) {
       setError(getError(e));
@@ -106,9 +107,11 @@ export function PersonalizedPlanScreen({ navigation, route }) {
     if (!current) return;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       const updated = await ApiService.plans.activate(current.id);
       setSelectedPlan(updated);
+      setNotice('Rencana personal berhasil diaktifkan.');
       planList.reload();
     } catch (e) {
       setError(getError(e));
@@ -122,6 +125,7 @@ export function PersonalizedPlanScreen({ navigation, route }) {
     const reason = revReason.trim() || 'Penyesuaian tujuan/preferensi dan kondisi terbaru';
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       const rev = await ApiService.plans.revise(current.id, {
         revision_reason: reason,
@@ -137,6 +141,7 @@ export function PersonalizedPlanScreen({ navigation, route }) {
       });
       setRevReason('');
       setSelectedPlan(rev);
+      setNotice('Rencana personal berhasil diperbarui.');
       planList.reload();
     } catch (e) {
       setError(getError(e));
@@ -145,6 +150,7 @@ export function PersonalizedPlanScreen({ navigation, route }) {
     }
   };
 
+  const [notice, setNotice] = useState('');
   const [activeTab, setActiveTab] = useState('schedule');
 
   return (
@@ -153,6 +159,7 @@ export function PersonalizedPlanScreen({ navigation, route }) {
       route={route || { name: ROUTES.PersonalizedPlan }}
       title="Rencana Personal"
     >
+      <SuccessNotice message={notice} onDismiss={() => setNotice('')} />
       {topUrgent && (
         <SafetyNotice
           level="urgent"
@@ -441,44 +448,8 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                       • {n}
                     </Text>
                   ))}
-                  {(current.nutrition?.items || []).length > 0 ? (
-                    <View style={{ gap: 8 }}>
-                      {(current.nutrition.items || []).map((f, fi) => (
-                        <View
-                          key={f.id || fi}
-                          style={{
-                            borderWidth: 1,
-                            borderColor: tokens.color.border,
-                            borderRadius: tokens.radius.sm,
-                            backgroundColor: tokens.color.background,
-                            padding: 12,
-                            gap: 4,
-                          }}
-                        >
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                            <Text style={[styles.body, { marginTop: 0, fontFamily: fontFamilies.bodySemiBold, flex: 1 }]}>
-                              {f.name}
-                            </Text>
-                            <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.accent, fontFamily: fontFamilies.bodySemiBold }]}>
-                              {f.calories_kcal != null ? `${f.calories_kcal} kkal` : 'Belum ada data'}
-                            </Text>
-                          </View>
-                          <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                            Protein {f.protein_g != null ? `${f.protein_g} g` : '–'} · Karbohidrat {f.carbs_g != null ? `${f.carbs_g} g` : '–'} · Lemak {f.fat_g != null ? `${f.fat_g} g` : '–'}
-                          </Text>
-                        </View>
-                      ))}
-                      <ProviderAttribution>Sumber: AmbatuNourish</ProviderAttribution>
-                    </View>
-                  ) : current.nutrition?.provider_status &&
-                    current.nutrition.provider_status !== 'available' ? (
-                    <ServiceStatusNotice
-                      provider="AmbatuNourish"
-                      status={current.nutrition.provider_status}
-                    />
-                  ) : null}
                   <PrimaryButton
-                    title="Sesuaikan Gizi & Cek Produk"
+                    title="Buka Info & Target Gizi"
                     onPress={() => navigation.navigate(ROUTES.Nutrition)}
                   />
                 </Card>

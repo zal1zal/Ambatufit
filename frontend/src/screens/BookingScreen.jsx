@@ -12,6 +12,7 @@ import {
   uiStyles as styles,
 } from '../components/UI';
 import { getError, humanizeSpecialty, Page } from './screenHelpers';
+import { setBookingSuccessNotice } from './MyBookingsScreen';
 
 export function BookingScreen({ navigation, route }) {
   const {
@@ -71,6 +72,7 @@ export function BookingScreen({ navigation, route }) {
           consentError = `Pemesanan tersimpan, tetapi izin berbagi tidak diberikan: ${getError(e)}`;
         }
       }
+      setBookingSuccessNotice('Pemesanan konsultasi berhasil dikonfirmasi.');
       navigation.replace(ROUTES.MyBookings);
       if (consentError) Alert.alert('Pemesanan tersimpan', consentError);
     } catch (e) {

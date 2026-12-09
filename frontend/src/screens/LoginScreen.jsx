@@ -41,6 +41,7 @@ import {
   SecondaryButton,
   ServiceStatusNotice,
   SimpleTable,
+  SuccessNotice,
   TextField,
   TechnicalLabel,
   cleanWebCitations,
@@ -221,7 +222,7 @@ export function LoginScreen({ navigation }) {
           secureTextEntry
           error={validation.password}
         />
-        {notice ? <Text style={styles.bodySmall}>{notice}</Text> : null}
+        <SuccessNotice message={notice} onDismiss={() => setNotice('')} />
         {error ? (
           <Text accessibilityRole="alert" style={styles.error}>
             {error}

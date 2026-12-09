@@ -32,7 +32,7 @@ import {
 import { z } from 'zod';
 
 const DEFAULT_CORE_URL = 'https://ambatufit.stei.fun/api/v1';
-const DEFAULT_INTEGRATION_URL = 'https://ambatufit.stei.fun/integration/v1';
+const DEFAULT_INTEGRATION_URL = 'https://ambatufit.stei.fun/api/integration/v1';
 const DEFAULT_MOVE_URL = 'https://nizdri.stei.fun/api/v1';
 const DEFAULT_NOURISH_URL = 'https://stb.stei.fun/api/v1';
 
@@ -59,7 +59,7 @@ function validBase(base, suffix) {
   if (!base) return false;
   try {
     const parsed = new URL(base);
-    return ['http:', 'https:'].includes(parsed.protocol) && !parsed.username && !parsed.password && !parsed.search && !parsed.hash && parsed.pathname.replace(/\/$/, '') === suffix;
+    return ['http:', 'https:'].includes(parsed.protocol) && !parsed.username && !parsed.password && !parsed.search && !parsed.hash && parsed.pathname.replace(/\/$/, '').endsWith(suffix);
   } catch { return false; }
 }
 function url(base, path) {
@@ -167,7 +167,7 @@ const partner = async (path) => {
     return await request({ base: INTEGRATION, path, timeout: 8000 });
   } catch (err) {
     if ((err?.code === 'network_error' || err?.code === 'timeout') && CORE) {
-      const coreIntegrationBase = CORE.replace(/\/api\/v1\/?$/, '/integration/v1');
+      const coreIntegrationBase = CORE.replace(/\/api\/v1\/?$/, '/api/integration/v1');
       if (coreIntegrationBase !== INTEGRATION) {
         return await request({ base: coreIntegrationBase, path, timeout: 8000 });
       }

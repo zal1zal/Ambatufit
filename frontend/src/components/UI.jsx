@@ -406,6 +406,57 @@ export function SafetyNotice({ level = 'urgent', title, message, style }) {
 }
 export const SafetyBanner = SafetyNotice;
 
+export function SuccessNotice({ message, onDismiss, style }) {
+  if (!message) return null;
+  return (
+    <View
+      accessibilityRole="alert"
+      style={[
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          backgroundColor: tokens.color.successBackground,
+          borderWidth: 1,
+          borderColor: tokens.color.success,
+          borderLeftWidth: tokens.borderWidth.safetyRail,
+          borderLeftColor: tokens.color.success,
+          borderRadius: tokens.radius.md,
+          paddingVertical: 10,
+          paddingHorizontal: 14,
+        },
+        style,
+      ]}
+    >
+      <Text
+        style={{
+          flex: 1,
+          fontFamily: fontFamilies.bodySemiBold,
+          fontSize: 14,
+          lineHeight: 20,
+          color: tokens.color.success,
+        }}
+      >
+        ✓  {message}
+      </Text>
+      {onDismiss ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tutup notifikasi"
+          hitSlop={10}
+          onPress={onDismiss}
+          style={{ minHeight: 32, minWidth: 32, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 16, color: tokens.color.success }}>
+            ×
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 export {
   BannerAccentVisual,
   DosageFormVisual,

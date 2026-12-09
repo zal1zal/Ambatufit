@@ -8,16 +8,27 @@ import {
   PrimaryButton,
   SecondaryButton,
   StatusBadge,
+  SuccessNotice,
   formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
 import { useAuth } from '../state/AuthContext';
 import { humanizeBookingStatus, records, getError, useRemote, DataState, Page } from './screenHelpers';
 
+let pendingBookingNotice = '';
+export function setBookingSuccessNotice(msg) {
+  pendingBookingNotice = msg || '';
+}
+
 export function MyBookingsScreen({ navigation, route }) {
   const { user } = useAuth();
   const r = useRemote(() => ApiService.bookings.list(), [], navigation);
   const [revokingId, setRevokingId] = useState(null);
+  const [notice, setNotice] = useState(() => {
+    const initial = route?.params?.successMessage || pendingBookingNotice || '';
+    pendingBookingNotice = '';
+    return initial;
+  });
   const items = records(r.data);
   const isProfessional = user?.role === 'professional';
   return (
@@ -26,6 +37,7 @@ export function MyBookingsScreen({ navigation, route }) {
       route={route}
       title="Riwayat Konsultasi"
     >
+      <SuccessNotice message={notice} onDismiss={() => setNotice('')} />
       {!r.loading && !r.error && !items.length ? (
         <EmptyStateIllustration kind="bookings" size={124} />
       ) : null}
@@ -70,6 +82,7 @@ export function MyBookingsScreen({ navigation, route }) {
                       setRevokingId(x.consent_id);
                       try {
                         await ApiService.consents.revokeAssessmentSharing(x.consent_id);
+                        setNotice('Izin berbagi ringkasan penilaian berhasil dicabut.');
                         r.reload();
                       } catch (e) {
                         const msg = getError(e);

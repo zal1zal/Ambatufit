@@ -1,6 +1,6 @@
 import * as ExpoLocation from 'expo-location';
-import React, { useEffect, useMemo, useState } from 'react';
-import { Image, Linking, Pressable, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Image, Linking, PanResponder, Pressable, Text, View } from 'react-native';
 import Svg, { Line, Rect } from 'react-native-svg';
 import { Card, SecondaryButton, TechnicalLabel } from './UI';
 import { tokens } from '../theme/tokens';
@@ -170,8 +170,117 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
   const [internalSelectedId, setInternalSelectedId] = useState(null);
   const [focusSelected, setFocusSelected] = useState(false);
   const [zoomOffset, setZoomOffset] = useState(0);
+  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
   const [mapWidth, setMapWidth] = useState(320);
   const [useFallbackTiles, setUseFallbackTiles] = useState(false);
+
+  const zoomRef = useRef(0);
+  const panRef = useRef({ x: 0, y: 0 });
+  const gestureRef = useRef({
+    mode: 'none',
+    startDist: 0,
+    startZoomOffset: 0,
+    startPan: { x: 0, y: 0 },
+    lastTapAt: 0,
+  });
+
+  useEffect(() => {
+    zoomRef.current = zoomOffset;
+  }, [zoomOffset]);
+
+  useEffect(() => {
+    panRef.current = panOffset;
+  }, [panOffset]);
+
+  const applyZoomDelta = (delta) => {
+    setZoomOffset((prev) => {
+      const next = Math.max(-4, Math.min(4, prev + delta));
+      if (next !== prev) {
+        const factor = Math.pow(2, next - prev);
+        setPanOffset((p) => ({ x: Math.round(p.x * factor), y: Math.round(p.y * factor) }));
+      }
+      return next;
+    });
+  };
+
+  const getTouchDistance = (touches) => {
+    if (!touches || touches.length < 2) return 0;
+    const dx = (touches[0].pageX ?? 0) - (touches[1].pageX ?? 0);
+    const dy = (touches[0].pageY ?? 0) - (touches[1].pageY ?? 0);
+    return Math.hypot(dx, dy);
+  };
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: (evt) => (evt?.nativeEvent?.touches?.length || 0) >= 2,
+        onMoveShouldSetPanResponder: (evt, gs) => {
+          const count = evt?.nativeEvent?.touches?.length || 0;
+          if (count >= 2) return true;
+          return Math.abs(gs.dx) > 4 || Math.abs(gs.dy) > 4;
+        },
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (evt) => {
+          const touches = evt?.nativeEvent?.touches || [];
+          if (touches.length >= 2) {
+            gestureRef.current.mode = 'pinch';
+            gestureRef.current.startDist = getTouchDistance(touches);
+            gestureRef.current.startZoomOffset = zoomRef.current;
+          } else {
+            const now = Date.now();
+            if (now - gestureRef.current.lastTapAt < 280) {
+              gestureRef.current.lastTapAt = 0;
+              applyZoomDelta(1);
+            } else {
+              gestureRef.current.lastTapAt = now;
+            }
+            gestureRef.current.mode = 'pan';
+            gestureRef.current.startPan = { ...panRef.current };
+          }
+        },
+        onPanResponderMove: (evt, gs) => {
+          const touches = evt?.nativeEvent?.touches || [];
+          if (touches.length >= 2) {
+            if (gestureRef.current.mode !== 'pinch') {
+              gestureRef.current.mode = 'pinch';
+              gestureRef.current.startDist = getTouchDistance(touches);
+              gestureRef.current.startZoomOffset = zoomRef.current;
+              return;
+            }
+            const curDist = getTouchDistance(touches);
+            if (curDist <= 10 || gestureRef.current.startDist <= 10) return;
+            const ratio = curDist / gestureRef.current.startDist;
+            const stepDelta = Math.round(Math.log2(ratio) * 2.2);
+            const targetOffset = Math.max(
+              -4,
+              Math.min(4, gestureRef.current.startZoomOffset + stepDelta),
+            );
+            if (targetOffset !== zoomRef.current) {
+              const factor = Math.pow(2, targetOffset - zoomRef.current);
+              setZoomOffset(targetOffset);
+              setPanOffset((p) => ({
+                x: Math.round(p.x * factor),
+                y: Math.round(p.y * factor),
+              }));
+            }
+            return;
+          }
+          if (gestureRef.current.mode === 'pan') {
+            setPanOffset({
+              x: Math.round(gestureRef.current.startPan.x + gs.dx),
+              y: Math.round(gestureRef.current.startPan.y + gs.dy),
+            });
+          }
+        },
+        onPanResponderRelease: () => {
+          gestureRef.current.mode = 'none';
+        },
+        onPanResponderTerminate: () => {
+          gestureRef.current.mode = 'none';
+        },
+      }),
+    [],
+  );
 
   const effectiveSelectedId = selectedId !== undefined ? selectedId : internalSelectedId;
 
@@ -179,6 +288,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
     if (selectedId) {
       setFocusSelected(true);
       setZoomOffset(0);
+      setPanOffset({ x: 0, y: 0 });
     }
   }, [selectedId]);
 
@@ -206,6 +316,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
     setInternalSelectedId(id);
     setFocusSelected(true);
     setZoomOffset(0);
+    setPanOffset({ x: 0, y: 0 });
     onSelect?.(id);
   };
 
@@ -237,8 +348,8 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
     const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, baseZoom + zoomOffset));
 
     const centerWorld = latLngToWorld(baseCenterLat, baseCenterLng, zoom);
-    const originX = centerWorld.x - mapWidth / 2;
-    const originY = centerWorld.y - MAP_HEIGHT / 2;
+    const originX = centerWorld.x - mapWidth / 2 - panOffset.x;
+    const originY = centerWorld.y - MAP_HEIGHT / 2 - panOffset.y;
 
     const numTiles = Math.pow(2, zoom);
     const minTx = Math.floor(originX / TILE_SIZE);
@@ -288,6 +399,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
     focusSelected,
     effectiveSelectedId,
     zoomOffset,
+    panOffset,
     mapWidth,
     useFallbackTiles,
   ]);
@@ -316,6 +428,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
 
       {plotted.length > 0 && (
         <View
+          {...panResponder.panHandlers}
           onLayout={(e) => {
             const nextWidth = Math.round(e?.nativeEvent?.layout?.width || 0);
             if (nextWidth > 120 && Math.abs(nextWidth - mapWidth) > 2) {
@@ -471,7 +584,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
             }}
           >
             <Pressable
-              onPress={() => setZoomOffset((z) => Math.min(z + 1, 4))}
+              onPress={() => applyZoomDelta(1)}
               accessibilityRole="button"
               accessibilityLabel="Perbesar peta"
               style={{
@@ -488,7 +601,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
               <Text style={{ fontSize: 20, fontWeight: '700', color: tokens.color.text }}>+</Text>
             </Pressable>
             <Pressable
-              onPress={() => setZoomOffset((z) => Math.max(z - 1, -4))}
+              onPress={() => applyZoomDelta(-1)}
               accessibilityRole="button"
               accessibilityLabel="Perkecil peta"
               style={{
@@ -506,11 +619,12 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
             </Pressable>
           </View>
 
-          {(focusSelected || zoomOffset !== 0) && plotted.length > 1 && (
+          {(focusSelected || zoomOffset !== 0 || panOffset.x !== 0 || panOffset.y !== 0) && (
             <Pressable
               onPress={() => {
                 setFocusSelected(false);
                 setZoomOffset(0);
+                setPanOffset({ x: 0, y: 0 });
               }}
               accessibilityRole="button"
               style={{

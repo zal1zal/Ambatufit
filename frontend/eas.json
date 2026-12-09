@@ -2,13 +2,26 @@
   "cli": { "version": ">= 10.0.0", "appVersionSource": "local" },
   "build": {
     "development": { "developmentClient": true, "distribution": "internal" },
-    "preview": { "distribution": "internal", "android": { "buildType": "apk" } },
+    "preview": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://ambatufit.stei.fun/api/v1",
+        "EXPO_PUBLIC_INTEGRATION_API_BASE_URL": "https://ambatufit.stei.fun/api/integration/v1",
+        "EXPO_PUBLIC_MOVE_API_BASE_URL": "https://nizdri.stei.fun/api/v1",
+        "EXPO_PUBLIC_MOVE_API_KEY": "",
+        "EXPO_PUBLIC_NOURISH_API_BASE_URL": "https://stb.stei.fun/api/v1"
+      }
+    },
     "production": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
       "env": {
         "EXPO_PUBLIC_API_BASE_URL": "https://ambatufit.stei.fun/api/v1",
-        "EXPO_PUBLIC_INTEGRATION_API_BASE_URL": "https://ambatufit.stei.fun/api/integration/v1"
+        "EXPO_PUBLIC_INTEGRATION_API_BASE_URL": "https://ambatufit.stei.fun/api/integration/v1",
+        "EXPO_PUBLIC_MOVE_API_BASE_URL": "https://nizdri.stei.fun/api/v1",
+        "EXPO_PUBLIC_MOVE_API_KEY": "",
+        "EXPO_PUBLIC_NOURISH_API_BASE_URL": "https://stb.stei.fun/api/v1"
       }
     }
   }

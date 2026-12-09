@@ -7,8 +7,7 @@ import { fontFamilies } from '../theme/fonts';
 import {
   Card,
   PrimaryButton,
-  StatusBadge,
-  TechnicalLabel,
+  SuccessNotice,
   TextField,
   uiStyles as styles,
 } from '../components/UI';
@@ -88,7 +87,7 @@ export function ChangePasswordScreen({ navigation, route }) {
             {error}
           </Text>
         ) : null}
-        {notice ? <StatusBadge label={notice} variant="active" /> : null}
+        <SuccessNotice message={notice} onDismiss={() => setNotice('')} />
         <PrimaryButton title="Simpan Kata Sandi" onPress={handleSubmit} loading={busy} />
       </Card>
     </Page>
