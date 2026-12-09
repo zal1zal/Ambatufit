@@ -511,8 +511,103 @@ class PlanService:
             if food_status == "available" and not foods and pref_food_query:
                 foods, food_status = await integration_client.get_foods(query=None)
 
-            # Filter out products matching user allergies and prioritize items with nutrient facts
+            # Filter out ultra-processed sodas/junk snacks & user allergies, and prioritize nutritious items
             if foods:
+                unhealthy_tokens = (
+                    "fanta",
+                    "coca-cola",
+                    "coca cola",
+                    "sprite",
+                    "pepsi",
+                    "cola",
+                    "soda",
+                    "boba",
+                    "energy drink",
+                    "kratingdaeng",
+                    "extra joss",
+                    "kukubima",
+                    "alkohol",
+                    "beer",
+                    "wine",
+                    "permen",
+                    "candy",
+                    "lolipop",
+                    "keripik",
+                    "chiki",
+                    "mie instan",
+                    "indomie",
+                    "sirup",
+                    "33cl",
+                    "3cl",
+                    "bte ",
+                    "lot de",
+                    "flacon",
+                )
+                indo_tokens = (
+                    "susu",
+                    "bear brand",
+                    "dancow",
+                    "ultra",
+                    "cimory",
+                    "greenfields",
+                    "indomilk",
+                    "frisian flag",
+                    "hilo",
+                    "anlene",
+                    "entrasol",
+                    "tropicana",
+                    "quaker",
+                    "fitbar",
+                    "soyjoy",
+                    "yakult",
+                    "energen",
+                    "aqua",
+                    "le minerale",
+                    "air mineral",
+                    "tempe",
+                    "tahu",
+                    "telur",
+                    "ikan",
+                    "ayam",
+                    "beras",
+                    "roti",
+                    "gandum",
+                    "kedelai",
+                    "sayur",
+                    "buah",
+                    "madu",
+                    "oat",
+                    "yogurt",
+                    "yoghurt",
+                )
+                nutritious_tokens = (
+                    "susu",
+                    "milk",
+                    "oat",
+                    "yogurt",
+                    "yoghurt",
+                    "air mineral",
+                    "telur",
+                    "ikan",
+                    "ayam",
+                    "tempe",
+                    "tahu",
+                    "kedelai",
+                    "buah",
+                    "sayur",
+                    "gandum",
+                    "granola",
+                    "madu",
+                    "kacang",
+                    "chia",
+                )
+                filtered_healthy = [
+                    f for f in foods
+                    if not any(tok in str(f.get("name") or "").lower() for tok in unhealthy_tokens)
+                ]
+                if filtered_healthy:
+                    foods = filtered_healthy
+
                 allergen_tokens = [
                     str(a).strip().lower()
                     for a in (profile.allergies or [])
@@ -527,8 +622,11 @@ class PlanService:
                 foods = sorted(
                     foods,
                     key=lambda f: (
+                        0 if any(tok in str(f.get("name") or "").lower() for tok in indo_tokens) else 1,
+                        0 if any(tok in str(f.get("name") or "").lower() for tok in nutritious_tokens) else 1,
+                        0 if (f.get("protein_g") is not None and float(f.get("protein_g") or 0) > 0) else 1,
                         0 if (f.get("calories_kcal") is not None or f.get("protein_g") is not None) else 1,
-                        -(float(f.get("protein_g") or 0) if goal == "muscle_gain" else 0.0),
+                        -(float(f.get("protein_g") or 0)),
                     ),
                 )[:6]
 
