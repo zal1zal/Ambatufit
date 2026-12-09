@@ -174,44 +174,35 @@ export function HealthProfileEditScreen({ navigation, route }) {
     <Page
       navigation={navigation}
       route={{ name: isOnboarding ? 'Home' : ROUTES.HealthProfileEdit }}
-      title={isOnboarding ? 'KENALAN DULU YUK' : 'EDIT DATA PERSONAL & PROFIL'}
-      subtitle={
-        isOnboarding
-          ? 'Isi informasi pribadi singkat agar rekomendasi AI, obat, gizi, dan gym sesuai kondisi Anda'
-          : 'Tulis dan perbarui data personal Anda kapan saja untuk menyesuaikan seluruh layanan AmbatuFit'
-      }
+      title={isOnboarding ? 'Lengkapi Profil Anda' : 'Ubah Profil Kesehatan'}
     >
       {isOnboarding && (
         <Card dark>
-          <TechnicalLabel dark>PERSONalisasi PENGGUNA BARU</TechnicalLabel>
           <Text style={[styles.cardTitle, { color: tokens.color.textOnDark }]}>
             Sesuaikan AmbatuFit dengan Diri Anda
           </Text>
           <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark }]}>
-            Data seperti usia, tinggi/berat badan, alergi, kota, dan catatan keseharian digunakan langsung
-            untuk menyesuaikan Tanya Asisten, Cek Gejala, Keamanan Obat, serta Rencana Makan & Gym.
+            Usia, tinggi/berat, alergi, dan rutinitas digunakan untuk menyesuaikan rencana personal & gizi Anda.
           </Text>
         </Card>
       )}
       <DataState loading={r.loading} error={r.error} reload={r.reload} />
       <Card>
-        <TechnicalLabel>DATA DASAR PRIBADI</TechnicalLabel>
+        <TechnicalLabel>Data Dasar Pribadi</TechnicalLabel>
         <TextField
-          label="Nama tampilan / Username"
+          label="Nama tampilan"
           value={displayName}
           onChangeText={setDisplayName}
           placeholder="Contoh: Budi Santoso"
         />
+        <TextField
+          label="Usia (tahun)"
+          value={age}
+          onChangeText={setAge}
+          keyboardType="numeric"
+          placeholder="Contoh: 21"
+        />
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <View style={{ flex: 1 }}>
-            <TextField
-              label="Usia (thn)"
-              value={age}
-              onChangeText={setAge}
-              keyboardType="numeric"
-              placeholder="21"
-            />
-          </View>
           <View style={{ flex: 1 }}>
             <TextField
               label="Tinggi (cm)"
@@ -239,7 +230,7 @@ export function HealthProfileEditScreen({ navigation, route }) {
         />
       </Card>
       <Card>
-        <TechnicalLabel>KESIBUKAN, AKTIVITAS HARIAN & JADWAL LUANG</TechnicalLabel>
+        <TechnicalLabel>Kesibukan, Aktivitas Harian & Jadwal Luang</TechnicalLabel>
         <Text style={styles.bodySmall}>
           Digunakan agar jadwal rencana makan & olahraga tidak bentrok dengan jam kuliah/kerja Anda.
         </Text>
@@ -336,7 +327,7 @@ export function HealthProfileEditScreen({ navigation, route }) {
         />
       </Card>
       <Card>
-        <TechnicalLabel>CATATAN DATA PERSONAL SAYA</TechnicalLabel>
+        <TechnicalLabel>Catatan Data Personal</TechnicalLabel>
         <TextField
           label="Tulis informasi personal tambahan (rutinitas, jam tidur, pantangan, obat rutin, target)"
           value={personalNotes}

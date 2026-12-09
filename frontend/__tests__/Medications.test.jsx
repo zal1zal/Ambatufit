@@ -84,6 +84,7 @@ test('renders reviewed medication detail with warnings, contraindications, sourc
   await waitFor(() => expect(view.getByText('Analgesik Uji Bebas')).toBeTruthy());
   expect(view.getByText('• Hentikan bila keluhan berlanjut.')).toBeTruthy();
   expect(view.getByText('• Hipersensitivitas zat aktif.')).toBeTruthy();
+  fireEvent.press(view.getByText('Sumber Referensi'));
   expect(view.getByText('Referensi Farmasi Uji')).toBeTruthy();
 });
 
@@ -92,6 +93,7 @@ test('MedicationsScreen toggles camera barcode scanner and processes scanned BPO
   const view = render(<MedicationsScreen navigation={navigation} route={{ name: 'Medications' }} />);
   await waitFor(() => expect(ApiService.medications.search).toHaveBeenCalled());
 
+  fireEvent.press(view.getByText('Cek BPOM & Scan Barcode'));
   fireEvent.press(view.getByRole('button', { name: 'Scan Barcode Kemasan Obat' }));
   await waitFor(() => expect(view.getByTestId('expo-camera-view')).toBeTruthy());
 

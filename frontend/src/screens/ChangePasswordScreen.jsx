@@ -59,52 +59,9 @@ export function ChangePasswordScreen({ navigation, route }) {
     <Page
       navigation={navigation}
       route={route || { name: ROUTES.ChangePassword }}
+      title="Ubah Kata Sandi"
     >
-      <View
-        style={{
-          backgroundColor: tokens.color.surfaceDark,
-          borderRadius: tokens.radius.md,
-          padding: 20,
-          gap: 10,
-          borderBottomWidth: 7,
-          borderBottomColor: tokens.color.primary,
-        }}
-      >
-        <View style={{ gap: 2 }}>
-          <Text
-            style={{
-              fontFamily: fontFamilies.displaySemiBold,
-              fontSize: 28,
-              lineHeight: 32,
-              color: tokens.color.textOnDark,
-            }}
-          >
-            AMBATUFIT
-          </Text>
-          <Text
-            style={{
-              fontFamily: fontFamilies.mono,
-              fontSize: 11,
-              lineHeight: 16,
-              letterSpacing: 0.3,
-              color: tokens.color.mutedOnDark,
-            }}
-          >
-            PERSONAL HEALTH INTELLIGENCE
-          </Text>
-        </View>
-        <View style={{ height: 1, backgroundColor: tokens.color.surfaceDarkRaised }} />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Text style={[styles.title, { color: tokens.color.textOnDark }]}>UBAH</Text>
-          <Text style={[styles.title, { color: tokens.color.primary }]}>KATA SANDI</Text>
-        </View>
-      </View>
-
       <Card compact style={{ gap: 12 }}>
-        <TechnicalLabel>KEAMANAN AKUN</TechnicalLabel>
-        <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-          Masukkan kata sandi saat ini dan kata sandi baru.
-        </Text>
         <TextField
           label="Kata Sandi Saat Ini"
           value={currentPassword}
@@ -116,7 +73,7 @@ export function ChangePasswordScreen({ navigation, route }) {
           label="Kata Sandi Baru"
           value={newPassword}
           onChangeText={setNewPassword}
-          placeholder="Masukkan kata sandi baru"
+          placeholder="Minimal 6 karakter"
           secureTextEntry
         />
         <TextField

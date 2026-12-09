@@ -12,6 +12,7 @@ import {
 } from '../components/GymMapCard';
 import {
   Card,
+  InfoList,
   PrimaryButton,
   ProviderAttribution,
   SecondaryButton,
@@ -20,27 +21,19 @@ import {
   TechnicalLabel,
   uiStyles as styles,
 } from '../components/UI';
-import { DataState, Page, getError } from './screenHelpers';
+import {
+  DataState,
+  Page,
+  formatEquipmentLabel,
+  formatFacilityName,
+  formatFlexibleField,
+  formatGymAddress,
+  getError,
+  parseFlexibleEntries,
+} from './screenHelpers';
 
 const PAGE_SIZE = 10;
 const RADIUS_OPTIONS = [5, 10, 15];
-
-function formatFacilityName(f) {
-  if (!f) return '';
-  if (typeof f === 'string') return f;
-  return f.label || f.name || f.code || f.slug || String(f.id || '');
-}
-
-function formatGymAddress(gym) {
-  if (!gym) return 'Alamat belum tersedia';
-  if (typeof gym.address === 'string' && gym.address.trim()) return gym.address;
-  if (gym.address && typeof gym.address === 'object') {
-    const parts = [gym.address.street, gym.address.city, gym.address.region]
-      .filter((v) => typeof v === 'string' && v.trim());
-    if (parts.length) return parts.join(', ');
-  }
-  return gym.city || 'Alamat belum tersedia';
-}
 
 function getGymCoords(gym) {
   const lat = gym?.latitude ?? gym?.location?.latitude ?? null;
@@ -51,24 +44,6 @@ function getGymCoords(gym) {
     typeof lng === 'number' &&
     Number.isFinite(lng);
   return valid ? { latitude: lat, longitude: lng } : null;
-}
-
-function formatFlexibleField(val) {
-  if (val == null || val === '') return '';
-  if (typeof val === 'string') return val;
-  if (Array.isArray(val)) {
-    return val
-      .map((item) => (typeof item === 'string' ? item : item?.name || JSON.stringify(item)))
-      .filter(Boolean)
-      .join(' · ');
-  }
-  if (typeof val === 'object') {
-    return Object.entries(val)
-      .filter(([, v]) => v != null && v !== '')
-      .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
-      .join(' · ');
-  }
-  return String(val);
 }
 
 export function GymsScreen({ navigation, route }) {
@@ -193,7 +168,7 @@ export function GymsScreen({ navigation, route }) {
     try {
       const coords = await getCurrentUserLocation();
       setUserLocation(coords);
-      setLocNote(`Lokasi aktif: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`);
+      setLocNote('');
       await loadGyms({ loc: coords, offset: 0, append: false });
     } catch (e) {
       setLocNote(e?.message || 'Lokasi tidak dapat diakses.');
@@ -227,9 +202,7 @@ export function GymsScreen({ navigation, route }) {
     <Page
       navigation={navigation}
       route={route || { name: ROUTES.Gyms }}
-      eyebrow="AMBATUFIT / FITNESS / AMBATUMOVE"
-      title="DIREKTORI GYM"
-      subtitle="Sumber data: AmbatuMove"
+      title="Direktori Gym"
     >
       <TextField
         label="Cari gym"
@@ -238,40 +211,109 @@ export function GymsScreen({ navigation, route }) {
         placeholder="Nama gym atau alamat"
       />
 
+      {!userLocation ? (
+        <View
+          style={{
+            backgroundColor: tokens.color.accentBackground,
+            borderWidth: 1,
+            borderColor: tokens.color.accent,
+            borderLeftWidth: tokens.borderWidth.safetyRail,
+            borderLeftColor: tokens.color.accent,
+            borderRadius: tokens.radius.md,
+            padding: 14,
+            gap: 10,
+          }}
+        >
+          <View style={{ gap: 2 }}>
+            <Text style={[styles.cardTitle, { marginTop: 0 }]}>
+              Cari gym terdekat dari lokasimu
+            </Text>
+            <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
+              Aktifkan GPS untuk melihat jarak & filter radius.
+            </Text>
+          </View>
+          <PrimaryButton
+            title={locBusy ? 'Mendeteksi lokasi...' : 'Aktifkan Lokasi Saya'}
+            onPress={() => {
+              if (!locBusy) detectLocation();
+            }}
+            loading={locBusy}
+          />
+        </View>
+      ) : (
+        <View
+          style={{
+            backgroundColor: tokens.color.successBackground,
+            borderWidth: 1,
+            borderColor: tokens.color.success,
+            borderLeftWidth: tokens.borderWidth.safetyRail,
+            borderLeftColor: tokens.color.success,
+            borderRadius: tokens.radius.md,
+            padding: 12,
+            gap: 8,
+          }}
+        >
+          <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text, fontFamily: fontFamilies.bodySemiBold }]}>
+            Lokasi aktif · Menampilkan gym dalam radius {radiusKm} km
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <StatusBadge
+              label={`Radius ${radiusKm} km ↻`}
+              variant="tagSelected"
+              onPress={() => {
+                const nextRad =
+                  RADIUS_OPTIONS[(RADIUS_OPTIONS.indexOf(radiusKm) + 1) % RADIUS_OPTIONS.length];
+                setRadiusKm(nextRad);
+                loadGyms({ rad: nextRad, offset: 0, append: false });
+              }}
+              style={{ minHeight: 44, paddingHorizontal: 14 }}
+            />
+            <StatusBadge
+              label="Matikan Lokasi ×"
+              variant="suggested"
+              onPress={() => {
+                setUserLocation(null);
+                setLocNote('');
+                loadGyms({ loc: null, offset: 0, append: false });
+              }}
+              style={{ minHeight: 44, paddingHorizontal: 14 }}
+            />
+          </View>
+        </View>
+      )}
+
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <StatusBadge
           label={activeFilterCount > 0 ? `Filter · ${activeFilterCount}` : 'Filter'}
           variant={filterOpen || activeFilterCount > 0 ? 'tagSelected' : 'suggested'}
           onPress={() => setFilterOpen((v) => !v)}
-          style={{ minHeight: 36, paddingHorizontal: 12 }}
-        />
-        <StatusBadge
-          label={`Radius ${radiusKm} km`}
-          variant={userLocation ? 'tagSelected' : 'suggested'}
-          onPress={() => {
-            const nextRad =
-              RADIUS_OPTIONS[(RADIUS_OPTIONS.indexOf(radiusKm) + 1) % RADIUS_OPTIONS.length];
-            setRadiusKm(nextRad);
-            if (userLocation) loadGyms({ rad: nextRad, offset: 0, append: false });
-          }}
-          style={{ minHeight: 36, paddingHorizontal: 12 }}
+          style={{ minHeight: 44, paddingHorizontal: 14 }}
         />
         {selectedFacility ? (
           <StatusBadge
-            label={`${selectedFacility} ×`}
+            label={`${
+              formatFacilityName(
+                facilities.find(
+                  (f) =>
+                    (typeof f === 'object' ? f.id || f.slug || f.code || f.name : f) ===
+                    selectedFacility,
+                ),
+              ) || String(selectedFacility).replace(/[_-]/g, ' ')
+            } ×`}
             variant="tagSelected"
             onPress={() => {
               setSelectedFacility('');
               loadGyms({ fac: '', offset: 0, append: false });
             }}
-            style={{ minHeight: 36, paddingHorizontal: 12 }}
+            style={{ minHeight: 44, paddingHorizontal: 14 }}
           />
         ) : null}
       </View>
+      {locNote ? <Text style={styles.error}>{locNote}</Text> : null}
 
       {filterOpen && (
         <Card compact style={{ gap: 10 }}>
-          <TechnicalLabel>FILTER FASILITAS & PERALATAN</TechnicalLabel>
+          <Text style={styles.cardTitle}>Filter Fasilitas & Peralatan</Text>
           <TextField
             label="Filter peralatan · opsional"
             value={equipment}
@@ -302,12 +344,6 @@ export function GymsScreen({ navigation, route }) {
               </View>
             </View>
           )}
-          <PrimaryButton
-            title={locBusy ? 'Mendeteksi lokasi...' : 'Gunakan Lokasi Saya (GPS)'}
-            onPress={detectLocation}
-            loading={locBusy}
-          />
-          {locNote ? <Text style={[styles.bodySmall, { marginTop: 0 }]}>{locNote}</Text> : null}
         </Card>
       )}
 
@@ -319,7 +355,7 @@ export function GymsScreen({ navigation, route }) {
         <>
           <Text style={styles.sectionTitle}>0 gym ditemukan</Text>
           <Card compact>
-            <TechnicalLabel>PENCARIAN / TANPA HASIL</TechnicalLabel>
+            <TechnicalLabel>Pencarian Tanpa Hasil</TechnicalLabel>
             <Text style={[styles.cardTitle, { marginTop: 0 }]}>Tidak ada gym yang cocok</Text>
             <Text style={[styles.bodySmall, { marginTop: 0 }]}>
               Coba kata kunci lain, perluas radius, atau kurangi filter.
@@ -334,7 +370,7 @@ export function GymsScreen({ navigation, route }) {
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={styles.sectionTitle}>Hasil pencarian</Text>
             <TechnicalLabel>
-              {pagination?.total != null ? `${pagination.total} GYM` : `${gyms.length} GYM`}
+              {pagination?.total != null ? `${pagination.total} Gym` : `${gyms.length} Gym`}
             </TechnicalLabel>
           </View>
 
@@ -359,15 +395,18 @@ export function GymsScreen({ navigation, route }) {
           {gyms.map((g) => {
             const coords = getGymCoords(g);
             const distKm =
-              typeof g.distance_km === 'number'
+              typeof g.distance_km === 'number' && Number.isFinite(g.distance_km)
                 ? g.distance_km.toFixed(1)
                 : coords && userLocation
                   ? haversineKm(userLocation.latitude, userLocation.longitude, coords.latitude, coords.longitude)
                   : null;
-            const isVerified = String(g.verification_status || '').toLowerCase() === 'verified';
             const isSelected = selectedGymId === g.id;
             const activeDetail = isSelected ? gymDetail || g : null;
             const activeCoords = activeDetail ? getGymCoords(activeDetail) : null;
+            const hoursEntries = activeDetail ? parseFlexibleEntries(activeDetail.opening_hours, 'Jam buka') : [];
+            const priceEntries = activeDetail ? parseFlexibleEntries(activeDetail.price_info, 'Harga') : [];
+            const contactEntries = activeDetail ? parseFlexibleEntries(activeDetail.contact, 'Kontak') : [];
+            const facLabels = gymDetailFacilities.map(formatFacilityName).filter(Boolean);
             return (
               <Card
                 key={g.id}
@@ -393,12 +432,22 @@ export function GymsScreen({ navigation, route }) {
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 2 }}>
                     {distKm !== null ? (
-                      <Text style={[styles.tech, { color: tokens.color.accent }]}>{distKm} km</Text>
+                      <Text
+                        style={{
+                          fontFamily: fontFamilies.bodySemiBold,
+                          fontSize: 15,
+                          lineHeight: 20,
+                          color: tokens.color.accent,
+                        }}
+                      >
+                        {distKm} km
+                      </Text>
                     ) : <View />}
                     <Text
                       style={{
                         fontFamily: fontFamilies.bodySemiBold,
-                        fontSize: 13,
+                        fontSize: 14,
+                        lineHeight: 20,
                         color: tokens.color.accent,
                       }}
                     >
@@ -422,36 +471,37 @@ export function GymsScreen({ navigation, route }) {
                     ) : null}
                     {detailError ? <Text style={styles.error}>{detailError}</Text> : null}
 
-                    <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
-                      • Alamat: {formatGymAddress(activeDetail)}
-                    </Text>
-                    {activeCoords ? (
-                      <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                        • Koordinat: {activeCoords.latitude.toFixed(5)}, {activeCoords.longitude.toFixed(5)}
-                      </Text>
+                    {hoursEntries.length > 0 ? (
+                      <View style={{ gap: 2 }}>
+                        <Text style={[styles.bodySmall, { marginTop: 0, fontFamily: fontFamilies.bodySemiBold, color: tokens.color.text }]}>
+                          Jam Buka
+                        </Text>
+                        <InfoList items={hoursEntries} />
+                      </View>
                     ) : null}
-                    {activeDetail.opening_hours ? (
-                      <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                        • Jam buka: {formatFlexibleField(activeDetail.opening_hours)}
-                      </Text>
+                    {priceEntries.length > 0 ? (
+                      <View style={{ gap: 2 }}>
+                        <Text style={[styles.bodySmall, { marginTop: 0, fontFamily: fontFamilies.bodySemiBold, color: tokens.color.text }]}>
+                          Harga
+                        </Text>
+                        <InfoList items={priceEntries} />
+                      </View>
                     ) : null}
-                    {activeDetail.price_info ? (
-                      <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                        • Harga: {formatFlexibleField(activeDetail.price_info)}
-                      </Text>
-                    ) : null}
-                    {activeDetail.contact ? (
-                      <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                        • Kontak: {formatFlexibleField(activeDetail.contact)}
-                      </Text>
+                    {contactEntries.length > 0 ? (
+                      <View style={{ gap: 2 }}>
+                        <Text style={[styles.bodySmall, { marginTop: 0, fontFamily: fontFamilies.bodySemiBold, color: tokens.color.text }]}>
+                          Kontak
+                        </Text>
+                        <InfoList items={contactEntries} />
+                      </View>
                     ) : null}
 
-                    {gymDetailFacilities.length > 0 && (
+                    {facLabels.length > 0 && (
                       <View style={{ gap: 4, marginTop: 2 }}>
-                        <TechnicalLabel>FASILITAS</TechnicalLabel>
+                        <TechnicalLabel>Fasilitas</TechnicalLabel>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                          {gymDetailFacilities.map((f, i) => (
-                            <StatusBadge key={`df-${i}`} label={formatFacilityName(f)} variant="info" />
+                          {facLabels.map((lbl, i) => (
+                            <StatusBadge key={`df-${i}`} label={lbl} variant="info" />
                           ))}
                         </View>
                       </View>
@@ -459,15 +509,14 @@ export function GymsScreen({ navigation, route }) {
 
                     {Array.isArray(activeDetail.equipment) && activeDetail.equipment.length > 0 && (
                       <View style={{ gap: 4, marginTop: 2 }}>
-                        <TechnicalLabel>PERALATAN</TechnicalLabel>
+                        <TechnicalLabel>Peralatan</TechnicalLabel>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                          {activeDetail.equipment.map((eq, i) => (
-                            <StatusBadge
-                              key={`de-${i}`}
-                              label={typeof eq === 'string' ? eq : eq?.name || String(eq)}
-                              variant="suggested"
-                            />
-                          ))}
+                          {activeDetail.equipment
+                            .map((eq) => formatEquipmentLabel(eq))
+                            .filter(Boolean)
+                            .map((label, i) => (
+                              <StatusBadge key={`de-${i}`} label={label} variant="suggested" />
+                            ))}
                         </View>
                       </View>
                     )}

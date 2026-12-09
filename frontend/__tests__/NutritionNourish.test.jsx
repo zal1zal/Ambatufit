@@ -71,8 +71,8 @@ describe('nutritionHelpers (kalkulasi kecukupan & mapping tanpa raw enum)', () =
     expect(mapSuitabilityBadge('COCOK').label).toBe('Cocok');
     expect(mapSuitabilityBadge('KURANG_COCOK').label).toBe('Kurang Cocok');
     expect(mapSuitabilityBadge('BELUM_DAPAT_DINILAI').label).toBe('Belum Dapat Dinilai');
-    expect(mapTargetSourceLabel('USER', false)).toBe('TARGET PRIBADI');
-    expect(mapTargetSourceLabel('NUTRITION_PLAN', true)).toBe('RENCANA GIZI');
+    expect(mapTargetSourceLabel('USER', false)).toBe('Target Pribadi');
+    expect(mapTargetSourceLabel('NUTRITION_PLAN', true)).toBe('Rencana Gizi');
 
     const cleanedEvidence = extractEvidenceSummary({
       evidence: ['Status KURANG_COCOK berdasarkan OPEN_FOOD_FACTS'],
@@ -181,11 +181,10 @@ describe('NutritionScreen (Rekomendasi Produk, Bandingkan, Unlinked, Error)', ()
     fireEvent.press(view.getByLabelText('Bandingkan Fitbar · Multigrain Fruits'));
     fireEvent.press(view.getByLabelText('Bandingkan Produk'));
 
-    await waitFor(() =>
-      expect(
-        view.getByText('Energi: 165 kkal · Protein: 22 g · Gula: 1 g · Natrium: 290 mg'),
-      ).toBeTruthy(),
-    );
+    await waitFor(() => expect(view.getByText('165 kkal')).toBeTruthy());
+    expect(view.getByText('22 g')).toBeTruthy();
+    expect(view.getByText('1 g')).toBeTruthy();
+    expect(view.getByText('290 mg')).toBeTruthy();
     expect(view.getByText('Tinggi protein & rendah gula.')).toBeTruthy();
     expect(ApiService.nourish.compareProducts).toHaveBeenCalledWith({ productIds: ['p1', 'p2'] });
   });
@@ -204,7 +203,7 @@ describe('NutritionScreen (Rekomendasi Produk, Bandingkan, Unlinked, Error)', ()
     const view = render(<NutritionScreen navigation={navigation} />);
 
     await waitFor(() => expect(view.getByText('Hubungkan akun AmbatuNourish')).toBeTruthy());
-    expect(view.getByText('TARGET PRIBADI')).toBeTruthy();
+    expect(view.getByText('Target Pribadi')).toBeTruthy();
     expect(view.queryByText('USER')).toBeNull();
     expect(view.getByText('Terlalu banyak permintaan. Coba lagi sebentar.')).toBeTruthy();
   });

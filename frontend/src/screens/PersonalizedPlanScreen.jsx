@@ -13,6 +13,7 @@ import {
   openGymInMaps,
 } from '../components/GymMapCard';
 import {
+  AccordionSection,
   Card,
   DarkHeroCard,
   PrimaryButton,
@@ -23,7 +24,6 @@ import {
   SimpleTable,
   StatusBadge,
   TextField,
-  TechnicalLabel,
   cleanWebCitations,
   uiStyles as styles,
 } from '../components/UI';
@@ -33,6 +33,7 @@ import {
   PREF_LABEL_ID,
   PLAN_STATUS_LABEL_ID,
   BPOM_SCAN_PRESETS,
+  cleanGuidanceDescription,
   toHumanPrefList,
   records,
   getError,
@@ -142,59 +143,61 @@ export function PersonalizedPlanScreen({ navigation, route }) {
     }
   };
 
+  const [activeTab, setActiveTab] = useState('schedule');
+
   return (
     <Page
       navigation={navigation}
       route={route || { name: ROUTES.PersonalizedPlan }}
-      eyebrow="AMBATUFIT / RENCANA PERSONAL"
-      title="RENCANA PERSONAL"
-      subtitle="Rencana gaya hidup yang disesuaikan dengan profil dan kondisi Anda"
+      title="Rencana Personal"
     >
       {topUrgent && (
         <SafetyNotice
           level="urgent"
-          title="!  PERTOLONGAN SEGERA"
+          title="Pertolongan Segera"
           message={
             (current.safety_notes || []).length > 0
               ? `Tunda rencana ini. ${current.safety_notes.join(' ')}`
-              : 'Tunda rencana ini. Jika mengalami gejala berat seperti sulit bernapas atau nyeri dada, segera hubungi layanan darurat. Revisi rencana bukan pengganti pertolongan segera.'
+              : 'Tunda rencana ini. Jika mengalami gejala berat seperti sulit bernapas atau nyeri dada, segera hubungi layanan darurat.'
           }
         />
       )}
-      <Card dark>
-        <TechnicalLabel dark>BUAT RENCANA HIDUP SEHAT</TechnicalLabel>
-        <Text style={[styles.cardTitle, { color: tokens.color.textOnDark }]}>
-          Susun Jadwal Makan & Aktivitas Pribadi
+      <DataState
+        loading={planList.loading && !current}
+        error={planList.error && !current ? planList.error : ''}
+        reload={planList.reload}
+      />
+      {error && current ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {error}
         </Text>
-        <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark }]}>
-          Rencana ini akan disusun secara otomatis dalam bentuk tabel harian sesuai tujuan kesehatan di
-          profil Anda. Kedua kolom di bawah bersifat opsional (boleh dikosongkan).
-        </Text>
+      ) : null}
+      <AccordionSection
+        key={current ? 'draft-collapsed' : 'draft-open'}
+        title="Buat Draft Rencana Baru"
+        summary="Sesuaikan dengan keluhan atau lokasi Anda"
+        defaultOpen={!current}
+      >
         <TextField
-          dark
-          label="Keluhan fisik yang sedang dirasakan (opsional)"
+          label="Keluhan saat ini (opsional)"
           value={complaint}
           onChangeText={setComplaint}
-          placeholder="Contoh: nyeri lutut atau maag (kosongkan jika sehat)"
+          placeholder="Contoh: nyeri lutut atau maag"
         />
         <TextField
-          dark
-          label="Nama kota tempat tinggal Anda (opsional)"
+          label="Kota domisili (opsional)"
           value={city}
           onChangeText={setCity}
-          placeholder="Contoh: Bandung (atau gunakan lokasi GPS di bawah)"
+          placeholder="Contoh: Bandung"
         />
         <SecondaryButton
-          dark
-          title={locBusy ? 'Mendeteksi lokasi GPS...' : 'Gunakan Lokasi Saya Saat Ini (GPS)'}
+          title={locBusy ? 'Mendeteksi lokasi GPS...' : 'Gunakan Lokasi Saya (GPS)'}
           onPress={detectPlanLocation}
         />
-        {locNote ? (
-          <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark }]}>{locNote}</Text>
-        ) : null}
+        {locNote ? <Text style={styles.bodySmall}>{locNote}</Text> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <PrimaryButton title="Buat Draft Rencana Personal" onPress={generateDraft} loading={busy} />
-      </Card>
+      </AccordionSection>
 
       {current && (() => {
         const goalLabel = GOAL_LABEL_ID[current.personalization_basis?.health_goal] || current.goal_summary;
@@ -212,11 +215,13 @@ export function PersonalizedPlanScreen({ navigation, route }) {
           ? current.personalization_basis.supplement_and_otc_suggestions
           : [];
         const scheduleRows = customSchedule
-          ? customSchedule.map((row) =>
-              row.length >= 4
-                ? row.slice(0, 4)
-                : [...row, 'Mendukung pencapaian target kesehatan harian Anda.'],
-            )
+          ? customSchedule
+              .filter((row) => Array.isArray(row) && row.length >= 2)
+              .map((row) =>
+                row.length >= 4
+                  ? row.slice(0, 4)
+                  : [...row, 'Mendukung pencapaian target kesehatan harian Anda.'],
+              )
           : [
               [
                 'Pagi (06.00 – 09.00)',
@@ -250,243 +255,349 @@ export function PersonalizedPlanScreen({ navigation, route }) {
         const webRefs = cleanWebCitations(current.rag_citations);
         const isUrgent = current.safety_level === 'urgent';
         const isReview = current.safety_level === 'review_recommended' || current.status === 'needs_review';
-        const heroBadge = isUrgent || isReview
-          ? { label: 'Perlu Tinjauan', variant: 'review' }
-          : current.status === 'active'
-            ? { label: 'Aktif', variant: 'active' }
-            : { label: 'Draft', variant: 'draft' };
+        const heroBadge = isUrgent
+          ? { label: 'Darurat', variant: 'urgent' }
+          : isReview
+            ? { label: 'Perlu Tinjauan', variant: 'review' }
+            : current.status === 'active'
+              ? { label: 'Aktif', variant: 'active' }
+              : current.status === 'completed'
+                ? { label: 'Selesai', variant: 'info' }
+                : current.status === 'archived'
+                  ? { label: 'Arsip', variant: 'suggested' }
+                  : { label: 'Draft', variant: 'draft' };
 
         return (
           <>
             {!isUrgent && isReview && (current.safety_notes || []).length > 0 && (
               <SafetyNotice
                 level="review_recommended"
-                title="!  CATATAN KEAMANAN"
+                title="Catatan Keamanan"
                 message={current.safety_notes.join(' ')}
               />
             )}
-            <DarkHeroCard style={{ padding: 16, gap: 12 }}>
+            <DarkHeroCard style={{ padding: 16, gap: 10 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <TechnicalLabel dark>
-                  VERSI KE-{current.version} · {statusLabel.toUpperCase()}
-                </TechnicalLabel>
+                <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark, marginTop: 0 }]}>
+                  v{current.version} · {goalLabel}
+                </Text>
                 <StatusBadge label={heroBadge.label} variant={heroBadge.variant} />
               </View>
-              <Text style={[styles.cardTitle, { color: tokens.color.textOnDark, marginTop: 0 }]}>
-                1. Tujuan & Profil Rencana Anda
-              </Text>
               <Text style={[styles.body, { color: tokens.color.textOnDark, marginTop: 0 }]}>
                 {current.goal_summary}
               </Text>
+              {current.nutrition?.targets ? (() => {
+                const nt = current.nutrition.targets;
+                const kcal = nt.daily_calories_kcal ?? nt.caloriesKcal ?? nt.calories;
+                const prot = nt.protein_g ?? nt.proteinG ?? nt.protein;
+                const carb = nt.carbs_g ?? nt.carbsG ?? nt.carbs;
+                const fat = nt.fat_g ?? nt.fatG ?? nt.fat;
+                const cells = [
+                  kcal != null ? { label: 'Energi', value: `${kcal} kkal` } : null,
+                  prot != null ? { label: 'Protein', value: `${prot} g` } : null,
+                  carb != null ? { label: 'Karbohidrat', value: `${carb} g` } : null,
+                  fat != null ? { label: 'Lemak', value: `${fat} g` } : null,
+                ].filter(Boolean);
+                return cells.length ? (
+                  <View style={{ gap: 6 }}>
+                    <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark, marginTop: 0 }]}>
+                      Target Gizi Harian
+                    </Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {cells.map((cell) => (
+                        <View
+                          key={cell.label}
+                          style={{
+                            flexGrow: 1,
+                            minWidth: '45%',
+                            backgroundColor: tokens.color.surfaceDarkRaised,
+                            borderRadius: tokens.radius.sm,
+                            paddingHorizontal: 10,
+                            paddingVertical: 8,
+                            gap: 2,
+                          }}
+                        >
+                          <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark, marginTop: 0, fontSize: 13 }]}>
+                            {cell.label}
+                          </Text>
+                          <Text style={[styles.body, { color: tokens.color.primary, marginTop: 0, fontFamily: fontFamilies.bodySemiBold }]}>
+                            {cell.value}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ) : null;
+              })() : null}
               {current.status === 'draft' && !isUrgent && (
                 <PrimaryButton title="Konfirmasi & Aktifkan Rencana" onPress={activate} loading={busy} />
               )}
             </DarkHeroCard>
-            <Card compact>
-              {recoveryFocus ? (
-                <View
-                  style={{
-                    backgroundColor: tokens.color.warningBackground,
-                    borderLeftWidth: 4,
-                    borderColor: tokens.color.warning,
-                    padding: 12,
-                    borderRadius: tokens.radius.sm,
-                    marginVertical: 4,
-                    gap: 4,
-                  }}
-                >
-                  <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 15, color: tokens.color.text }}>
-                    {recoveryTitle || 'Fokus Pemulihan Khusus'}
-                  </Text>
-                  <Text style={[styles.bodySmall, { marginTop: 0 }]}>{recoveryFocus}</Text>
-                </View>
-              ) : null}
-              <SimpleTable
-                headers={['Data Profil', 'Pengaturan Anda']}
-                rows={[
-                  ['Tujuan Utama', goalLabel],
-                  ...(current.personalization_basis?.reported_complaint
-                    ? [['Keluhan Dilaporkan', current.personalization_basis.reported_complaint]]
-                    : []),
-                  ['Pilihan Makanan', dietLabel],
-                  ['Olahraga Disukai', actLabel],
-                  ['Status Rencana', statusLabel],
-                ]}
-              />
-              {(current.clarification_questions || []).map((q, idx) => (
-                <Text key={idx} style={styles.error}>
-                  • Mohon lengkapi profil Anda: {q}
-                </Text>
-              ))}
-            </Card>
 
-            <Card>
-              <TechnicalLabel>2. TABEL JADWAL HARIAN YANG MUDAH DIIKUTI</TechnicalLabel>
-              <Text style={styles.cardTitle}>
-                {recoveryTitle ? `Jadwal Pemulihan Harian: ${recoveryTitle}` : 'Panduan Makan & Aktivitas Sehari-hari'}
-              </Text>
-              <SimpleTable
-                headers={
-                  customSchedule
-                    ? ['Waktu', 'Fokus Sesi', 'Langkah Praktis', 'Manfaat']
-                    : ['Waktu', 'Anjuran Makan', 'Anjuran Aktivitas', 'Manfaat']
-                }
-                rows={scheduleRows}
-              />
-            </Card>
-
-            {supplementSuggestions.length > 0 && (
-              <Card>
-                <TechnicalLabel>OBAT BEBAS & SUPLEMEN PENDUKUNG (EDUKATIF)</TechnicalLabel>
-                <Text style={styles.cardTitle}>
-                  Referensi Jenis Suplemen / Obat OTC & Rekomendasi Merek
+            {recoveryFocus ? (
+              <Card compact style={{ borderLeftWidth: 4, borderLeftColor: tokens.color.warning, backgroundColor: tokens.color.warningBackground }}>
+                <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 15, color: tokens.color.text }}>
+                  {recoveryTitle || 'Fokus Pemulihan Khusus'}
                 </Text>
-                <Text style={styles.bodySmall}>
-                  Bersifat referensi edukatif umum (bukan resep dokter). Selalu periksa label BPOM,
-                  aturan pakai, dan konsultasikan ke dokter atau apoteker bila memiliki kondisi khusus.
-                </Text>
-                <SimpleTable
-                  headers={['Jenis & Golongan', 'Rekomendasi Merek', 'Manfaat & Catatan']}
-                  rows={supplementSuggestions.map((s) => [
-                    `${s.name} (${String(s.category || 'suplemen').replace(/_/g, ' ')})`,
-                    Array.isArray(s.example_brands) && s.example_brands.length
-                      ? s.example_brands.join(', ')
-                      : 'Tanyakan merek terdaftar BPOM di apotek',
-                    [s.purpose, s.safety_note].filter(Boolean).join(' · '),
-                  ])}
-                />
+                <Text style={[styles.bodySmall, { marginTop: 0 }]}>{recoveryFocus}</Text>
               </Card>
-            )}
+            ) : null}
 
-            <Card>
-              <TechnicalLabel>3. PANDUAN KEBIASAAN SEHAT</TechnicalLabel>
-              <SimpleTable
-                headers={['Kebiasaan', 'Keterangan']}
-                rows={(current.habits || []).map((h) => [h.title, h.description])}
-              />
-            </Card>
-
-            <Card>
-              <TechnicalLabel>4. CATATAN NUTRISI & OLAHRAGA</TechnicalLabel>
-              {current.nutrition?.targets ? (
-                <>
-                  <Text style={styles.cardTitle}>Target Gizi & Porsi Harian (AmbatuFit)</Text>
-                  <SimpleTable
-                    headers={['Komponen Gizi Harian', 'Target Terstruktur']}
-                    rows={[
-                      ['Energi Harian', `${current.nutrition.targets.daily_calories_kcal} kkal`],
-                      ['Protein', `${current.nutrition.targets.protein_g} g`],
-                      ['Karbohidrat', `${current.nutrition.targets.carbs_g} g`],
-                      ['Lemak', `${current.nutrition.targets.fat_g} g`],
-                      ['Frekuensi Makan', `${current.nutrition.targets.meals_per_day} kali / hari`],
-                    ]}
-                  />
-                  {(current.nutrition.targets.portion_guide || []).map((pg, idx) => (
-                    <Text key={`pg-${idx}`} style={styles.bodySmall}>
-                      • Panduan porsi: {pg}
-                    </Text>
-                  ))}
-                </>
-              ) : null}
-              {(current.nutrition?.guidance_notes || []).map((n, i) => (
-                <Text key={`n${i}`} style={styles.bodySmall}>
-                  • {n}
-                </Text>
-              ))}
-              {(current.nutrition?.items || []).length > 0 ? (
-                <>
-                  <Text style={styles.cardTitle}>
-                    Rekomendasi Produk & Fakta Gizi per 100g (AmbatuNourish)
-                  </Text>
-                  <SimpleTable
-                    headers={['Produk (AmbatuNourish)', 'Energi', 'Protein / Karbo / Lemak']}
-                    rows={(current.nutrition.items || []).map((f) => [
-                      f.name,
-                      f.calories_kcal != null ? `${f.calories_kcal} kkal` : '—',
-                      `P ${f.protein_g ?? '—'}g · K ${f.carbs_g ?? '—'}g · L ${f.fat_g ?? '—'}g`,
-                    ])}
-                  />
-                  <ProviderAttribution>Sumber: AmbatuNourish</ProviderAttribution>
-                </>
-              ) : current.nutrition?.provider_status &&
-                current.nutrition.provider_status !== 'available' ? (
-                <ServiceStatusNotice
-                  provider="AMBATUNOUTRISH"
-                  status={current.nutrition.provider_status}
-                />
-              ) : null}
-              <SecondaryButton
-                title="Cari Produk & Fakta Gizi (AmbatuNourish)"
-                onPress={() => navigation.navigate(ROUTES.Nutrition)}
-              />
-              {(current.activity?.guidance_notes || []).map((n, i) => (
-                <Text key={`a${i}`} style={styles.bodySmall}>
-                  • {n}
-                </Text>
-              ))}
-              {(current.activity?.gyms || []).map((g) => (
-                <Text key={g.id} style={styles.body}>
-                  • {g.name} ({g.address || 'Alamat belum tersedia'})
-                </Text>
-              ))}
-              {!current.activity?.restricted_by_safety && (current.activity?.gyms || []).length > 0 ? (
-                <GymMapCard gyms={current.activity.gyms} userLocation={userLocation} />
-              ) : null}
-              {!current.activity?.restricted_by_safety ? (
-                <SecondaryButton
-                  title="Buka Peta & Direktori Gym Lengkap"
-                  onPress={() => navigation.navigate(ROUTES.Gyms)}
-                />
-              ) : null}
-            </Card>
-
-            <Card>
-              <TechnicalLabel>5. PERHATIAN KESELAMATAN</TechnicalLabel>
-              {(current.safety_notes || []).length > 0 ? (
-                <>
-                  {current.safety_notes.map((n, i) => (
-                    <Text key={i} style={styles.error}>
-                      • {n}
-                    </Text>
-                  ))}
-                  <SecondaryButton
-                    title="Konsultasi Tenaga Profesional"
-                    onPress={() => navigation.navigate(ROUTES.Professionals, { specialty: 'doctor' })}
-                  />
-                </>
-              ) : (
-                <Text style={styles.bodySmall}>
-                  Tidak ditemukan keluhan berbahaya; jalankan panduan harian sesuai kemampuan tubuh Anda.
-                </Text>
-              )}
-            </Card>
-
-            {webRefs.length > 0 && (
-              <Card>
-                <TechnicalLabel>6. REFERENSI INTERNET</TechnicalLabel>
-                {webRefs.map((c, i) => (
-                  <Text key={i} style={styles.bodySmall}>
-                    • Sumber Internet: {c.title} — {c.url}
+            {(current.clarification_questions || []).length > 0 ? (
+              <Card compact>
+                {(current.clarification_questions || []).map((q, idx) => (
+                  <Text key={idx} style={styles.error}>
+                    • {q}
                   </Text>
                 ))}
               </Card>
+            ) : null}
+
+            {/* Segmented Tabs: Jadwal | Gizi & Kebiasaan | Referensi */}
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {[
+                { key: 'schedule', label: 'Jadwal' },
+                { key: 'nutrition', label: 'Gizi & Kebiasaan' },
+                { key: 'refs', label: 'Referensi' },
+              ].map((tabItem) => (
+                <SecondaryButton
+                  key={tabItem.key}
+                  selected={activeTab === tabItem.key}
+                  title={tabItem.label}
+                  onPress={() => setActiveTab(tabItem.key)}
+                  style={{ flex: 1, minHeight: 44, paddingHorizontal: 8 }}
+                />
+              ))}
+            </View>
+
+            {activeTab === 'schedule' && (
+              <Card>
+                <Text style={styles.cardTitle}>
+                  {recoveryTitle ? `Jadwal Pemulihan: ${recoveryTitle}` : 'Jadwal Harian'}
+                </Text>
+                <View style={{ gap: 10 }}>
+                  {scheduleRows.map((row, idx) => (
+                    <View
+                      key={idx}
+                      style={{
+                        borderWidth: 1,
+                        borderColor: tokens.color.border,
+                        borderRadius: tokens.radius.sm,
+                        padding: 12,
+                        gap: 4,
+                        backgroundColor: tokens.color.background,
+                      }}
+                    >
+                      <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 15, color: tokens.color.accent }}>
+                        {row[0]}
+                      </Text>
+                      <Text style={styles.body}>{row[1]}</Text>
+                      {row[2] ? <Text style={styles.bodySmall}>{row[2]}</Text> : null}
+                    </View>
+                  ))}
+                </View>
+              </Card>
             )}
 
-            <Card>
-              <TechnicalLabel>7. SESUAIKAN RENCANA</TechnicalLabel>
-              {(current.monitoring_guidance || []).map((m, i) => (
-                <Text key={i} style={styles.bodySmall}>
-                  • {m}
-                </Text>
-              ))}
-              <TextField
-                label="Jika ingin mengubah rencana, tulis alasannya di sini"
-                value={revReason}
-                onChangeText={setRevReason}
-                placeholder="Contoh: Menambah porsi protein atau keluhan lutut sudah membaik"
-              />
-              <SecondaryButton title="Buat Revisi Rencana (Versi Baru)" onPress={revise} />
-            </Card>
+            {activeTab === 'nutrition' && (
+              <>
+                <Card>
+                  <Text style={styles.cardTitle}>Info & Target Gizi Penyesuai</Text>
+                  {current.nutrition?.targets ? (() => {
+                    const nt = current.nutrition.targets;
+                    const kcal = nt.daily_calories_kcal ?? nt.caloriesKcal ?? nt.calories;
+                    const prot = nt.protein_g ?? nt.proteinG ?? nt.protein;
+                    const carb = nt.carbs_g ?? nt.carbsG ?? nt.carbs;
+                    const fat = nt.fat_g ?? nt.fatG ?? nt.fat;
+                    return (
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {[
+                          ['Energi', kcal != null ? `${kcal} kkal` : 'Belum ada data'],
+                          ['Protein', prot != null ? `${prot} g` : 'Belum ada data'],
+                          ['Karbohidrat', carb != null ? `${carb} g` : 'Belum ada data'],
+                          ['Lemak', fat != null ? `${fat} g` : 'Belum ada data'],
+                        ].map(([lbl, val]) => (
+                          <View
+                            key={lbl}
+                            style={{
+                              flexGrow: 1,
+                              minWidth: '45%',
+                              backgroundColor: tokens.color.background,
+                              borderRadius: tokens.radius.sm,
+                              padding: 10,
+                            }}
+                          >
+                            <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 14, lineHeight: 20 }]}>{lbl}</Text>
+                            <Text style={[styles.cardTitle, { marginTop: 0 }]}>{val}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    );
+                  })() : null}
+                  {(current.nutrition?.guidance_notes || []).map((n, i) => (
+                    <Text key={`n${i}`} style={styles.bodySmall}>
+                      • {n}
+                    </Text>
+                  ))}
+                  {(current.nutrition?.items || []).length > 0 ? (
+                    <View style={{ gap: 8 }}>
+                      {(current.nutrition.items || []).map((f, fi) => (
+                        <View
+                          key={f.id || fi}
+                          style={{
+                            borderWidth: 1,
+                            borderColor: tokens.color.border,
+                            borderRadius: tokens.radius.sm,
+                            backgroundColor: tokens.color.background,
+                            padding: 12,
+                            gap: 4,
+                          }}
+                        >
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                            <Text style={[styles.body, { marginTop: 0, fontFamily: fontFamilies.bodySemiBold, flex: 1 }]}>
+                              {f.name}
+                            </Text>
+                            <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.accent, fontFamily: fontFamilies.bodySemiBold }]}>
+                              {f.calories_kcal != null ? `${f.calories_kcal} kkal` : 'Belum ada data'}
+                            </Text>
+                          </View>
+                          <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                            Protein {f.protein_g != null ? `${f.protein_g} g` : '–'} · Karbohidrat {f.carbs_g != null ? `${f.carbs_g} g` : '–'} · Lemak {f.fat_g != null ? `${f.fat_g} g` : '–'}
+                          </Text>
+                        </View>
+                      ))}
+                      <ProviderAttribution>Sumber: AmbatuNourish</ProviderAttribution>
+                    </View>
+                  ) : current.nutrition?.provider_status &&
+                    current.nutrition.provider_status !== 'available' ? (
+                    <ServiceStatusNotice
+                      provider="AmbatuNourish"
+                      status={current.nutrition.provider_status}
+                    />
+                  ) : null}
+                  <PrimaryButton
+                    title="Sesuaikan Gizi & Cek Produk"
+                    onPress={() => navigation.navigate(ROUTES.Nutrition)}
+                  />
+                </Card>
+
+                {(current.habits || []).length > 0 && (
+                  <Card>
+                    <Text style={styles.cardTitle}>Kebiasaan Harian</Text>
+                    <View style={{ gap: 10 }}>
+                      {(current.habits || []).map((h, i) => {
+                        const cleanDesc = cleanGuidanceDescription(h.description);
+                        return (
+                          <View
+                            key={i}
+                            style={{
+                              paddingBottom: i < (current.habits || []).length - 1 ? 10 : 0,
+                              borderBottomWidth: i < (current.habits || []).length - 1 ? 1 : 0,
+                              borderBottomColor: tokens.color.grid,
+                              gap: 4,
+                            }}
+                          >
+                            <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 16, lineHeight: 22, color: tokens.color.text }}>
+                              • {h.title}
+                            </Text>
+                            {cleanDesc ? <Text style={[styles.bodySmall, { marginTop: 0 }]}>{cleanDesc}</Text> : null}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </Card>
+                )}
+
+                {!current.activity?.restricted_by_safety && (
+                  <Card>
+                    <Text style={styles.cardTitle}>Aktivitas & Gym</Text>
+                    {(current.activity?.guidance_notes || []).map((n, i) => (
+                      <Text key={`a${i}`} style={styles.bodySmall}>
+                        • {n}
+                      </Text>
+                    ))}
+                    {(current.activity?.gyms || []).length > 0 ? (
+                      <GymMapCard gyms={current.activity.gyms} userLocation={userLocation} />
+                    ) : null}
+                    <SecondaryButton
+                      title="Buka Direktori Gym"
+                      onPress={() => navigation.navigate(ROUTES.Gyms)}
+                    />
+                  </Card>
+                )}
+              </>
+            )}
+
+            {activeTab === 'refs' && (
+              <>
+                {supplementSuggestions.length > 0 && (
+                  <Card>
+                    <Text style={styles.cardTitle}>Suplemen & Obat Pendukung</Text>
+                    <View style={{ gap: 10 }}>
+                      {supplementSuggestions.map((s, si) => (
+                        <View
+                          key={si}
+                          style={{
+                            borderWidth: 1,
+                            borderColor: tokens.color.border,
+                            borderRadius: tokens.radius.sm,
+                            backgroundColor: tokens.color.background,
+                            padding: 12,
+                            gap: 4,
+                          }}
+                        >
+                          <Text style={[styles.body, { marginTop: 0, fontFamily: fontFamilies.bodySemiBold }]}>
+                            {s?.name || 'Suplemen'}
+                          </Text>
+                          {Array.isArray(s?.example_brands) && s.example_brands.length > 0 ? (
+                            <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                              Contoh merek: {s.example_brands.join(', ')}
+                            </Text>
+                          ) : null}
+                          {s?.purpose ? (
+                            <Text style={[styles.bodySmall, { marginTop: 0 }]}>{s.purpose}</Text>
+                          ) : null}
+                          {s?.safety_note ? (
+                            <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.warning }]}>
+                              Catatan: {s.safety_note}
+                            </Text>
+                          ) : null}
+                        </View>
+                      ))}
+                    </View>
+                  </Card>
+                )}
+
+                {webRefs.length > 0 && (
+                  <Card>
+                    <Text style={styles.cardTitle}>Sumber Referensi</Text>
+                    {webRefs.map((c, i) => (
+                      <Text key={i} style={styles.bodySmall}>
+                        • {c.title}
+                      </Text>
+                    ))}
+                  </Card>
+                )}
+
+                <AccordionSection
+                  title="Revisi Rencana"
+                  summary="Perbarui rencana bila kondisi atau target berubah"
+                >
+                  {(current.monitoring_guidance || []).map((m, i) => (
+                    <Text key={i} style={styles.bodySmall}>
+                      • {m}
+                    </Text>
+                  ))}
+                  <TextField
+                    label="Alasan revisi"
+                    value={revReason}
+                    onChangeText={setRevReason}
+                    placeholder="Contoh: Tambah protein atau keluhan sudah membaik"
+                  />
+                  <SecondaryButton title="Buat Revisi Rencana" onPress={revise} disabled={busy} />
+                </AccordionSection>
+              </>
+            )}
           </>
         );
       })()}

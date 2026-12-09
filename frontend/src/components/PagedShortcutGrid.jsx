@@ -56,8 +56,8 @@ export function PagedShortcutGrid({
             hitSlop={8}
             onPress={() => setPage((p) => Math.max(0, p - 1))}
             style={({ pressed }) => ({
-              width: 28,
-              height: 28,
+              minWidth: 44,
+              minHeight: 44,
               borderRadius: tokens.radius.sm,
               borderWidth: 1,
               borderColor: canPrev ? tokens.color.accent : tokens.color.border,
@@ -103,8 +103,8 @@ export function PagedShortcutGrid({
             hitSlop={8}
             onPress={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
             style={({ pressed }) => ({
-              width: 28,
-              height: 28,
+              minWidth: 44,
+              minHeight: 44,
               borderRadius: tokens.radius.sm,
               borderWidth: 1,
               borderColor: canNext ? tokens.color.accent : tokens.color.border,
@@ -171,11 +171,11 @@ export function PagedShortcutGrid({
                 {Icon ? <Icon width={24} color={tokens.color.text} /> : null}
               </View>
               <Text
-                numberOfLines={1}
+                numberOfLines={2}
                 style={{
                   fontFamily: fontFamilies.bodyMedium,
-                  fontSize: 12,
-                  lineHeight: 16,
+                  fontSize: 13,
+                  lineHeight: 17,
                   letterSpacing: 0.1,
                   color: tokens.color.text,
                   textAlign: 'center',
@@ -194,12 +194,12 @@ export function PagedShortcutGrid({
       {totalPages > 1 ? (
         <View
           accessibilityRole="adjustable"
-          accessibilityLabel={`Halaman shortcut ${page + 1} dari ${totalPages}`}
+          accessibilityLabel={`Halaman pintasan ${page + 1} dari ${totalPages}`}
           style={{
             flexDirection: 'row',
             justifyContent: 'center',
             alignItems: 'center',
-            gap: 8,
+            gap: 10,
             marginTop: 2,
           }}
         >
@@ -210,7 +210,7 @@ export function PagedShortcutGrid({
                 key={`dot-${idx}`}
                 accessibilityRole="button"
                 accessibilityLabel={`Ke halaman ${idx + 1}`}
-                hitSlop={8}
+                hitSlop={16}
                 onPress={() => setPage(idx)}
                 style={{
                   width: active ? 18 : 6,

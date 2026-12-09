@@ -15,28 +15,15 @@ import {
 import {
   CameraBarcodeScanner,
   Card,
-  ConsentToggle,
-  EvidenceInput,
-  FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
+  InfoList,
   PrimaryButton,
   ProviderAttribution,
-  ProfessionalCard,
   SafetyNotice,
-  ScreenShell,
-  ScreenState,
   SecondaryButton,
   ServiceStatusNotice,
-  SimpleTable,
+  StatusBadge,
   TextField,
   TechnicalLabel,
-  cleanWebCitations,
-  formatIndonesianDate,
-  formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
 import { useAuth } from '../state/AuthContext';
@@ -49,8 +36,9 @@ import {
   records,
   getError,
   findMatchedAllergies,
-  useRemote,
-  guidanceReadiness,
+  formatFacilityName,
+  formatGymAddress,
+  parseFlexibleEntries,
   DataState,
   Page,
 } from './screenHelpers';
@@ -105,7 +93,7 @@ export function PartnerScreen({ navigation, route, type }) {
     try {
       const coords = await getCurrentUserLocation();
       setUserLocation(coords);
-      setLocNote(`Lokasi aktif: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`);
+      setLocNote('Lokasi Anda aktif · Mengurutkan gym terdekat.');
       await load(query, '', coords);
     } catch (e) {
       setLocNote(e?.message || 'Lokasi tidak dapat diakses.');
@@ -124,16 +112,16 @@ export function PartnerScreen({ navigation, route, type }) {
         return da - db;
       })
     : rawItems;
-  const provider = nutrition ? 'AMBATUNOUTRISH' : 'AMBATUMOVE';
+  const provider = nutrition ? 'AmbatuNourish' : 'AmbatuMove';
   return (
     <Page
       navigation={navigation}
       route={route}
-      title={nutrition ? 'INFORMASI NUTRISI' : 'FASILITAS KEBUGARAN'}
+      title={nutrition ? 'Informasi Nutrisi' : 'Fasilitas Kebugaran'}
       subtitle={
         nutrition
-          ? 'Data makanan & gizi dari API AmbatuNoutrish.'
-          : 'Peta & direktori fasilitas kebugaran terdekat dari API AmbatuMove.'
+          ? 'Data makanan & gizi dari mitra AmbatuNourish.'
+          : 'Peta & direktori fasilitas kebugaran terdekat dari mitra AmbatuMove.'
       }
     >
       <TextField
@@ -150,7 +138,7 @@ export function PartnerScreen({ navigation, route, type }) {
             loading={locBusy}
           />
           {locNote ? <Text style={styles.bodySmall}>{locNote}</Text> : null}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             {[
               ['', 'Semua'],
               ['Bandung', 'Bandung'],
@@ -158,6 +146,8 @@ export function PartnerScreen({ navigation, route, type }) {
             ].map(([val, label]) => (
               <SecondaryButton
                 key={label}
+                selected={!userLocation && city === val}
+                style={{ flex: 1, paddingHorizontal: 8 }}
                 title={label}
                 onPress={() => {
                   setCity(val);
@@ -171,7 +161,7 @@ export function PartnerScreen({ navigation, route, type }) {
         </View>
       )}
       <SecondaryButton title="Cari" onPress={() => load()} />
-      <TechnicalLabel>{nutrition ? 'Sumber: AmbatuNoutrish' : 'Sumber: AmbatuMove'}</TechnicalLabel>
+      <TechnicalLabel>{nutrition ? 'Sumber: AmbatuNourish' : 'Sumber: AmbatuMove'}</TechnicalLabel>
       <DataState loading={loading} error={error} reload={() => load()} />
       {!loading && !error && (
         <ServiceStatusNotice
@@ -223,7 +213,7 @@ export function PartnerScreen({ navigation, route, type }) {
         const isSelected = !nutrition && selectedGymId === x.id;
         return (
           <Card key={x.id} style={isSelected ? { borderColor: tokens.color.text } : {}}>
-            <TechnicalLabel>{nutrition ? 'DATA NUTRISI' : 'FASILITAS KEBUGARAN'}</TechnicalLabel>
+            <TechnicalLabel>{nutrition ? 'Data Nutrisi' : 'Fasilitas Kebugaran'}</TechnicalLabel>
             <Text style={styles.cardTitle}>{x.name}</Text>
             {nutrition ? (
               <>
@@ -233,35 +223,48 @@ export function PartnerScreen({ navigation, route, type }) {
                     message={`Peringatan Alergi: Produk ini berpotensi mengandung "${findMatchedAllergies(x.name, userAllergies).join(', ')}" sesuai profil Anda.`}
                   />
                 )}
-                <Text style={styles.body}>Energi: {x.calories_kcal ?? '—'} kkal</Text>
-                <Text style={styles.bodySmall}>
-                  Protein {x.protein_g ?? '—'} g · Karbohidrat {x.carbs_g ?? '—'} g · Lemak{' '}
-                  {x.fat_g ?? '—'} g
-                </Text>
-                <ProviderAttribution>Sumber: AmbatuNoutrish</ProviderAttribution>
+                <InfoList
+                  items={[
+                    { label: 'Energi', value: x.calories_kcal != null ? `${x.calories_kcal} kkal` : '—' },
+                    { label: 'Protein', value: x.protein_g != null ? `${x.protein_g} g` : '—' },
+                    { label: 'Karbohidrat', value: x.carbs_g != null ? `${x.carbs_g} g` : '—' },
+                    { label: 'Lemak', value: x.fat_g != null ? `${x.fat_g} g` : '—' },
+                  ]}
+                />
+                <ProviderAttribution>Sumber: AmbatuNourish</ProviderAttribution>
               </>
             ) : (
               <>
-                <Text style={styles.body}>{x.address || 'Alamat tidak tersedia'}</Text>
+                <Text style={styles.body}>{formatGymAddress(x)}</Text>
                 {distKm !== null ? (
-                  <Text style={[styles.bodySmall, { color: tokens.color.accent }]}>
-                    Jarak: sekitar {distKm} km dari lokasi Anda
+                  <Text
+                    style={{
+                      fontFamily: fontFamilies.bodySemiBold,
+                      fontSize: 15,
+                      lineHeight: 20,
+                      color: tokens.color.accent,
+                    }}
+                  >
+                    Sekitar {distKm} km dari lokasi Anda
                   </Text>
                 ) : null}
-                {hasCoords ? (
-                  <Text style={styles.bodySmall}>
-                    Koordinat: {x.latitude.toFixed(5)}, {x.longitude.toFixed(5)}
-                  </Text>
+                {Array.isArray(x.facilities) && x.facilities.map(formatFacilityName).filter(Boolean).length > 0 ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {x.facilities
+                      .map(formatFacilityName)
+                      .filter(Boolean)
+                      .map((lbl, idx) => (
+                        <StatusBadge key={`pf-${idx}`} label={lbl} variant="info" />
+                      ))}
+                  </View>
                 ) : null}
-                {Array.isArray(x.facilities) && x.facilities.length > 0 ? (
-                  <Text style={styles.bodySmall}>Fasilitas: {x.facilities.join(' · ')}</Text>
-                ) : null}
-                {x.opening_hours ? (
-                  <Text style={styles.bodySmall}>Jam operasional: {x.opening_hours}</Text>
-                ) : null}
-                {Array.isArray(x.class_schedule) && x.class_schedule.length > 0 ? (
-                  <Text style={styles.bodySmall}>Kelas: {x.class_schedule.join(' · ')}</Text>
-                ) : null}
+                {(() => {
+                  const rows = [
+                    ...parseFlexibleEntries(x.opening_hours, 'Jam operasional'),
+                    ...parseFlexibleEntries(x.class_schedule, 'Jadwal kelas'),
+                  ];
+                  return rows.length > 0 ? <InfoList items={rows} /> : null;
+                })()}
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
                   {hasCoords && (
                     <SecondaryButton

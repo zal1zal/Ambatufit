@@ -5,6 +5,7 @@ import { ROUTES } from '../navigation/routeNames';
 import { tokens } from '../theme/tokens';
 import { fontFamilies } from '../theme/fonts';
 import {
+  AccordionSection,
   Card,
   DarkHeroCard,
   PrimaryButton,
@@ -18,7 +19,7 @@ import {
   formatIndonesianDate,
   uiStyles as styles,
 } from '../components/UI';
-import { DataState, Page, getError } from './screenHelpers';
+import { DataState, Page, getError, humanizeSpecialty } from './screenHelpers';
 import {
   clampBarWidth,
   computeDailyAdequacy,
@@ -141,6 +142,7 @@ export function NutritionScreen({ navigation, route }) {
     }
     setLoading(true);
     setError('');
+    let skipRecs = false;
     try {
       const today = todayJakartaISO();
       const [linkRes, planRes, targetsRes, summaryRes, prefRes, offerRes] = await Promise.allSettled([
@@ -158,6 +160,7 @@ export function NutritionScreen({ navigation, route }) {
       if (allRejected) {
         const primaryReason = linkRes.reason || planRes.reason;
         if (primaryReason?.status === 401) {
+          skipRecs = true;
           setLinked(false);
           setPlan(null);
           setDailyTargets(null);
@@ -166,6 +169,7 @@ export function NutritionScreen({ navigation, route }) {
           setBookingOffer(null);
           return;
         }
+        skipRecs = true;
         setError(getError(primaryReason));
         return;
       }
@@ -187,12 +191,15 @@ export function NutritionScreen({ navigation, route }) {
       }
       if (offerRes.status === 'fulfilled') setBookingOffer(offerRes.value || null);
     } catch (e) {
+      skipRecs = true;
       setError(getError(e));
     } finally {
       setLoading(false);
     }
 
-    await loadRecommendations(productQuery);
+    if (!skipRecs) {
+      await loadRecommendations(productQuery);
+    }
   };
 
   useEffect(() => {
@@ -204,13 +211,26 @@ export function NutritionScreen({ navigation, route }) {
       setPrefError('ID preferensi gizi belum tersedia dari server.');
       return;
     }
+    const parsedSugar = sugarInput.trim()
+      ? Number(sugarInput.trim().replace(',', '.'))
+      : null;
+    const parsedSodium = sodiumInput.trim()
+      ? Number(sodiumInput.trim().replace(',', '.'))
+      : null;
+    if (
+      (parsedSugar !== null && (!Number.isFinite(parsedSugar) || parsedSugar < 0)) ||
+      (parsedSodium !== null && (!Number.isFinite(parsedSodium) || parsedSodium < 0))
+    ) {
+      setPrefError('Masukkan angka yang valid untuk batas gula dan natrium.');
+      return;
+    }
     setPrefBusy(true);
     setPrefError('');
     setPrefNotice('');
     try {
       const payload = {
-        sugarLimitG: sugarInput.trim() ? Number(sugarInput) : null,
-        sodiumLimitMg: sodiumInput.trim() ? Number(sodiumInput) : null,
+        sugarLimitG: parsedSugar,
+        sodiumLimitMg: parsedSodium,
         avoidedIngredients: avoidedInput
           .split(',')
           .map((s) => s.trim())
@@ -280,7 +300,7 @@ export function NutritionScreen({ navigation, route }) {
       <Card compact style={{ gap: 10 }}>
         <SafetyNotice
           level={isUrgent ? 'urgent' : 'review_recommended'}
-          title={isUrgent ? 'PERINGATAN / MENDESAK' : 'PERINGATAN / PERLU PENINJAUAN'}
+          title={isUrgent ? 'Perlu Bantuan Medis Segera' : 'Perlu Peninjauan Tenaga Kesehatan'}
           message={
             safetyNotesText ||
             (isUrgent
@@ -291,7 +311,7 @@ export function NutritionScreen({ navigation, route }) {
         {Array.isArray(bookingOffer?.professionals) && bookingOffer.professionals.length > 0 && (
           <View style={{ gap: 8 }}>
             <TechnicalLabel>
-              {isUrgent ? 'KONSULTASI LANJUTAN' : 'AHLI GIZI YANG DIREKOMENDASIKAN'}
+              {isUrgent ? 'Konsultasi Lanjutan' : 'Ahli Gizi yang Direkomendasikan'}
             </TechnicalLabel>
             {bookingOffer.professionals.map((pro, idx) => (
               <Pressable
@@ -322,7 +342,7 @@ export function NutritionScreen({ navigation, route }) {
                     {pro.display_name || pro.name || 'Ahli Gizi'}
                   </Text>
                   <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                    {pro.specialty || 'Konsultasi Gizi'}
+                    {pro.specialty ? humanizeSpecialty(pro.specialty) : 'Konsultasi Gizi'}
                   </Text>
                 </View>
                 <Text style={{ fontSize: 18, color: tokens.color.accent }}>›</Text>
@@ -337,23 +357,16 @@ export function NutritionScreen({ navigation, route }) {
     <Page
       navigation={navigation}
       route={route || { name: ROUTES.Nutrition }}
-      eyebrow="AMBATUFIT / NUTRISI / AMBATUNOURISH"
-      title="RENCANA GIZI"
-      subtitle={
-        linked === false
-          ? 'Akun AmbatuFit belum tertaut.'
-          : 'Progres konsumsi harian, target makronutrien, dan rekomendasi produk.'
-      }
+      title="Info & Target Gizi"
+      subtitle={linked === false ? 'Hubungkan akun untuk menyelaraskan target gizi.' : undefined}
     >
       {!configured ? (
         <>
-          <ServiceStatusNotice provider="AMBATUNOURISH" status="not_configured" />
+          <ServiceStatusNotice provider="AmbatuNourish" status="not_configured" />
           <Card compact>
-            <TechnicalLabel>KONFIGURASI LAYANAN</TechnicalLabel>
             <Text style={[styles.cardTitle, { marginTop: 0 }]}>AmbatuNourish belum terhubung</Text>
             <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-              Atur EXPO_PUBLIC_NOURISH_API_BASE_URL untuk menghubungkan rencana gizi, progres
-              makronutrien harian, dan rekomendasi produk dari AmbatuNourish.
+              Layanan gizi mitra sedang belum aktif. Target harian dari Rencana Personal tetap bisa dilihat.
             </Text>
           </Card>
         </>
@@ -365,7 +378,7 @@ export function NutritionScreen({ navigation, route }) {
             <>
               {plan && (
                 <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                  <StatusBadge label={plan.sourceName || 'Dari AmbatuFit'} variant="info" />
+                  <StatusBadge label="Tersambung ke Rencana Personal" variant="info" />
                   <Text style={[styles.bodySmall, { marginTop: 0 }]}>
                     {[
                       plan.version != null ? `v${plan.version}` : null,
@@ -476,7 +489,7 @@ export function NutritionScreen({ navigation, route }) {
                 </DarkHeroCard>
 
                 <View style={{ padding: 12, gap: 10 }}>
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                     {[
                       { label: 'Protein', cur: consumed.protein, tgt: targets.protein, pct: percents.protein, unit: 'g' },
                       { label: 'Karbohidrat', cur: consumed.carbs, tgt: targets.carbs, pct: percents.carbs, unit: 'g' },
@@ -485,20 +498,22 @@ export function NutritionScreen({ navigation, route }) {
                       <View
                         key={m.label}
                         style={{
-                          flex: 1,
+                          flexGrow: 1,
+                          flexBasis: '30%',
+                          minWidth: 100,
                           backgroundColor: tokens.color.background,
                           borderRadius: tokens.radius.sm,
                           padding: 10,
                           gap: 4,
                         }}
                       >
-                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
+                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13, lineHeight: 18 }]}>
                           {m.label}
                         </Text>
                         <Text style={[styles.cardTitle, { marginTop: 0 }]}>
                           {m.cur != null ? m.cur : '—'}
                         </Text>
-                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
+                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13, lineHeight: 18 }]}>
                           / {m.tgt != null ? `${m.tgt} ${m.unit}` : `— ${m.unit}`}
                           {m.pct != null ? ` · ${m.pct}%` : ''}
                         </Text>
@@ -537,7 +552,7 @@ export function NutritionScreen({ navigation, route }) {
                       { label: 'Batas Natrium Harian', cur: consumed.sodium, tgt: targets.sodium, pct: percents.sodium, unit: 'mg' },
                     ].map((lim) => (
                       <View key={lim.label} style={{ flex: 1, gap: 4 }}>
-                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
+                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13, lineHeight: 18 }]}>
                           {lim.label}
                         </Text>
                         <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16 }]}>
@@ -578,14 +593,16 @@ export function NutritionScreen({ navigation, route }) {
               {!isUrgent && renderSafetyAndProfessionals()}
 
               {plan?.targets ? (
-                <Card compact>
-                  <Text style={styles.sectionTitle}>Target rencana aktif</Text>
+                <AccordionSection
+                  title="Rincian Target Rencana"
+                  summary={`Energi ${targets.energy ?? '–'} kkal · Protein ${targets.protein ?? '–'} g`}
+                >
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                     {[
-                      { label: 'Energi', value: targets.energy != null ? `${targets.energy} kkal` : '—' },
-                      { label: 'Protein', value: targets.protein != null ? `${targets.protein} g` : '—' },
-                      { label: 'Karbohidrat', value: targets.carbs != null ? `${targets.carbs} g` : '—' },
-                      { label: 'Lemak', value: targets.fat != null ? `${targets.fat} g` : '—' },
+                      { label: 'Energi', value: targets.energy != null ? `${targets.energy} kkal` : 'Belum ada data' },
+                      { label: 'Protein', value: targets.protein != null ? `${targets.protein} g` : 'Belum ada data' },
+                      { label: 'Karbohidrat', value: targets.carbs != null ? `${targets.carbs} g` : 'Belum ada data' },
+                      { label: 'Lemak', value: targets.fat != null ? `${targets.fat} g` : 'Belum ada data' },
                     ].map((cell) => (
                       <View
                         key={cell.label}
@@ -607,42 +624,39 @@ export function NutritionScreen({ navigation, route }) {
                       </View>
                     ))}
                   </View>
-                </Card>
-              ) : (
-                <Card compact>
-                  <TechnicalLabel>TARGET RENCANA AKTIF</TechnicalLabel>
-                  <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                    Belum ada target rencana gizi aktif dari AmbatuNourish.
-                  </Text>
-                </Card>
-              )}
+                </AccordionSection>
+              ) : null}
 
               <Card compact style={{ gap: 10 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Text style={styles.sectionTitle}>Preferensi gizi</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setEditingPref((v) => !v);
-                      setPrefError('');
-                      setPrefNotice('');
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontFamily: fontFamilies.bodySemiBold,
-                        fontSize: 15,
-                        color: tokens.color.accent,
+                  {preference?.id ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      hitSlop={8}
+                      style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}
+                      onPress={() => {
+                        setEditingPref((v) => !v);
+                        setPrefError('');
+                        setPrefNotice('');
                       }}
                     >
-                      {editingPref ? 'Batal' : 'Ubah'}
-                    </Text>
-                  </Pressable>
+                      <Text
+                        style={{
+                          fontFamily: fontFamilies.bodySemiBold,
+                          fontSize: 15,
+                          color: tokens.color.accent,
+                        }}
+                      >
+                        {editingPref ? 'Batal' : 'Ubah'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
 
                 {!editingPref ? (
                   <>
-                    <TechnicalLabel>BATAS PER PORSI</TechnicalLabel>
+                    <TechnicalLabel>Batas per Porsi</TechnicalLabel>
                     <View style={{ flexDirection: 'row', gap: 8 }}>
                       <View
                         style={{
@@ -652,7 +666,7 @@ export function NutritionScreen({ navigation, route }) {
                           padding: 10,
                         }}
                       >
-                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>Maks. gula</Text>
+                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>Maksimal gula</Text>
                         <Text style={[styles.cardTitle, { marginTop: 0 }]}>
                           {preference?.sugarLimitG != null ? `${preference.sugarLimitG} g` : 'Belum diatur'}
                         </Text>
@@ -665,7 +679,7 @@ export function NutritionScreen({ navigation, route }) {
                           padding: 10,
                         }}
                       >
-                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>Maks. natrium</Text>
+                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>Maksimal natrium</Text>
                         <Text style={[styles.cardTitle, { marginTop: 0 }]}>
                           {preference?.sodiumLimitMg != null ? `${preference.sodiumLimitMg} mg` : 'Belum diatur'}
                         </Text>
@@ -801,13 +815,13 @@ export function NutritionScreen({ navigation, route }) {
                             <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16 }]}>
                               {brandTitle}
                             </Text>
-                            <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
+                            <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13, lineHeight: 18 }]}>
                               {formatServingLabel(product)}
                             </Text>
                           </View>
                           <View
                             style={{
-                              paddingHorizontal: 8,
+                              paddingHorizontal: 10,
                               paddingVertical: 4,
                               borderRadius: tokens.radius.pill,
                               backgroundColor: badge.bg,
@@ -817,9 +831,9 @@ export function NutritionScreen({ navigation, route }) {
                           >
                             <Text
                               style={{
-                                fontFamily: fontFamilies.bodyMedium,
-                                fontSize: 12,
-                                lineHeight: 16,
+                                fontFamily: fontFamilies.bodySemiBold,
+                                fontSize: 13,
+                                lineHeight: 18,
                                 color: badge.fg,
                               }}
                             >
@@ -832,15 +846,15 @@ export function NutritionScreen({ navigation, route }) {
                           style={{
                             backgroundColor: tokens.color.background,
                             borderRadius: tokens.radius.sm,
-                            paddingHorizontal: 8,
-                            paddingVertical: 6,
+                            paddingHorizontal: 10,
+                            paddingVertical: 8,
                           }}
                         >
                           <Text
                             style={{
                               fontFamily: fontFamilies.bodyMedium,
-                              fontSize: 12,
-                              lineHeight: 16,
+                              fontSize: 14,
+                              lineHeight: 20,
                               color: tokens.color.text,
                             }}
                           >
@@ -863,19 +877,22 @@ export function NutritionScreen({ navigation, route }) {
                           <Pressable
                             accessibilityRole="button"
                             onPress={() =>
-                              navigation.navigate(ROUTES.Progress, {
-                                prefillMeal: {
-                                  food_id: product.id,
-                                  name: brandTitle,
+                              navigation.navigate(ROUTES.MainTabs, {
+                                screen: ROUTES.Progress,
+                                params: {
+                                  prefillMeal: {
+                                    food_id: product.id,
+                                    name: brandTitle,
+                                  },
                                 },
                               })
                             }
-                            style={{ minHeight: 36, justifyContent: 'center' }}
+                            style={{ minHeight: 44, justifyContent: 'center' }}
                           >
                             <Text
                               style={{
                                 fontFamily: fontFamilies.bodySemiBold,
-                                fontSize: 13,
+                                fontSize: 14,
                                 color: tokens.color.accent,
                               }}
                             >
@@ -888,8 +905,10 @@ export function NutritionScreen({ navigation, route }) {
                             accessibilityLabel={`Bandingkan ${brandTitle}`}
                             onPress={() => toggleCompareProduct(product.id)}
                             style={{
-                              paddingHorizontal: 10,
-                              paddingVertical: 6,
+                              minHeight: 44,
+                              justifyContent: 'center',
+                              paddingHorizontal: 12,
+                              paddingVertical: 8,
                               borderRadius: tokens.radius.sm,
                               borderWidth: 1,
                               borderColor: isSelected ? tokens.color.accent : tokens.color.border,
@@ -900,8 +919,8 @@ export function NutritionScreen({ navigation, route }) {
                           >
                             <Text
                               style={{
-                                fontFamily: fontFamilies.bodyMedium,
-                                fontSize: 12,
+                                fontFamily: fontFamilies.bodySemiBold,
+                                fontSize: 13,
                                 color: isSelected ? tokens.color.accent : tokens.color.text,
                               }}
                             >
@@ -952,7 +971,9 @@ export function NutritionScreen({ navigation, route }) {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Catat Rencana Makan"
-                    onPress={() => navigation.navigate(ROUTES.Progress)}
+                    onPress={() =>
+                      navigation.navigate(ROUTES.MainTabs, { screen: ROUTES.Progress })
+                    }
                     style={{
                       flex: 1,
                       minHeight: 44,
@@ -979,7 +1000,7 @@ export function NutritionScreen({ navigation, route }) {
                 {/* Hasil Perbandingan Produk (ComparisonColumn) */}
                 {comparisonColumns.length > 0 && (
                   <Card compact style={{ gap: 10 }} testID="product-comparison-result">
-                    <TechnicalLabel>PERBANDINGAN PRODUK ({comparisonColumns.length})</TechnicalLabel>
+                    <TechnicalLabel>Perbandingan Produk ({comparisonColumns.length})</TechnicalLabel>
                     {comparisonColumns.map((col, idx) => {
                       const colProduct = col.product || {};
                       const colAssessment = col.assessment || col;
@@ -1029,16 +1050,16 @@ export function NutritionScreen({ navigation, route }) {
                             </Text>
                             <View
                               style={{
-                                paddingHorizontal: 8,
-                                paddingVertical: 2,
+                                paddingHorizontal: 10,
+                                paddingVertical: 4,
                                 borderRadius: tokens.radius.pill,
                                 backgroundColor: colBadge.bg,
                               }}
                             >
                               <Text
                                 style={{
-                                  fontFamily: fontFamilies.bodyMedium,
-                                  fontSize: 11,
+                                  fontFamily: fontFamilies.bodySemiBold,
+                                  fontSize: 13,
                                   color: colBadge.fg,
                                 }}
                               >
@@ -1046,10 +1067,34 @@ export function NutritionScreen({ navigation, route }) {
                               </Text>
                             </View>
                           </View>
-                          <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
-                            {`Energi: ${energyVal != null ? `${energyVal} kkal` : '—'} · Protein: ${proteinVal != null ? `${proteinVal} g` : '—'} · Gula: ${sugarVal != null ? `${sugarVal} g` : '—'} · Natrium: ${sodiumVal != null ? `${sodiumVal} mg` : '—'}`}
-                          </Text>
-                          <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                            {[
+                              ['Energi', energyVal != null ? `${energyVal} kkal` : '—'],
+                              ['Protein', proteinVal != null ? `${proteinVal} g` : '—'],
+                              ['Gula', sugarVal != null ? `${sugarVal} g` : '—'],
+                              ['Natrium', sodiumVal != null ? `${sodiumVal} mg` : '—'],
+                            ].map(([lbl, val]) => (
+                              <View
+                                key={lbl}
+                                style={{
+                                  flexGrow: 1,
+                                  minWidth: '45%',
+                                  backgroundColor: tokens.color.surface,
+                                  borderWidth: 1,
+                                  borderColor: tokens.color.grid,
+                                  borderRadius: tokens.radius.sm,
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 6,
+                                }}
+                              >
+                                <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>{lbl}</Text>
+                                <Text style={[styles.body, { marginTop: 0, fontFamily: fontFamilies.bodySemiBold }]}>
+                                  {val}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
+                          <Text style={[styles.bodySmall, { marginTop: 0 }]}>
                             {extractEvidenceSummary(colAssessment)}
                           </Text>
                         </View>
@@ -1059,7 +1104,7 @@ export function NutritionScreen({ navigation, route }) {
                 )}
               </View>
 
-              <ProviderAttribution>Sumber: AmbatuNourish API</ProviderAttribution>
+              <ProviderAttribution>Sumber: AmbatuNourish</ProviderAttribution>
             </>
           )}
         </>

@@ -1,59 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Image, Linking, Text, View, Pressable } from 'react-native';
+import React from 'react';
+import { Text, View, Pressable } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import { t } from '../theme/copy';
-import { tokens } from '../theme/tokens';
-import { fontFamilies } from '../theme/fonts';
-import { assets } from '../theme/assets';
 import {
-  GymMapCard,
-  getCurrentUserLocation,
-  haversineKm,
-  openGymInMaps,
-} from '../components/GymMapCard';
-import {
-  CameraBarcodeScanner,
   Card,
-  ConsentToggle,
-  EvidenceInput,
-  FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
-  PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
-  SafetyNotice,
-  ScreenShell,
-  ScreenState,
-  SecondaryButton,
-  ServiceStatusNotice,
-  SimpleTable,
-  TextField,
-  TechnicalLabel,
-  cleanWebCitations,
+  StatusBadge,
   formatIndonesianDate,
-  formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
-import { useAuth } from '../state/AuthContext';
-import {
-  GOAL_LABEL_ID,
-  PREF_LABEL_ID,
-  PLAN_STATUS_LABEL_ID,
-  BPOM_SCAN_PRESETS,
-  toHumanPrefList,
-  records,
-  getError,
-  findMatchedAllergies,
-  useRemote,
-  guidanceReadiness,
-  DataState,
-  Page,
-} from './screenHelpers';
+import { records, useRemote, DataState, Page } from './screenHelpers';
 
 export function AssessmentHistoryScreen({ navigation }) {
   const r = useRemote(() => ApiService.assessments.list(), [], navigation);
@@ -62,8 +18,7 @@ export function AssessmentHistoryScreen({ navigation }) {
     <Page
       navigation={navigation}
       route={{ name: ROUTES.AssessmentHistory }}
-      title="RIWAYAT PENILAIAN"
-      subtitle="Riwayat tersimpan pada akun Anda"
+      title="Riwayat Penilaian"
     >
       <DataState
         loading={r.loading}
@@ -71,29 +26,40 @@ export function AssessmentHistoryScreen({ navigation }) {
         reload={r.reload}
         empty={items.length ? '' : t('empty.assessments')}
       />
-      {items.map((x) => (
-        <Pressable
-          key={x.id}
-          onPress={() => navigation.navigate(ROUTES.AssessmentResult, { assessment_id: x.id })}
-        >
-          <Card>
-            <TechnicalLabel>{x.created_at || x.id}</TechnicalLabel>
-            <Text style={styles.cardTitle}>
-              {x.status === 'safety_alert'
-                ? 'Perlu perhatian medis'
-                : x.status === 'model_unavailable'
-                  ? 'Analisis AI tidak tersedia'
-                  : 'Ringkasan penilaian awal'}
-            </Text>
-            <Text style={styles.bodySmall}>
-              {x.summary || 'Buka untuk melihat informasi tersimpan.'}
-            </Text>
-          </Card>
-        </Pressable>
-      ))}
+      {items.map((x) => {
+        const isUrgent = x.status === 'safety_alert' || x.safety_level === 'urgent';
+        const isReview = x.safety_level === 'review_recommended';
+        const badgeLabel = isUrgent ? 'Darurat' : isReview ? 'Perlu Tinjauan' : 'Tersimpan';
+        const badgeVariant = isUrgent ? 'urgent' : isReview ? 'review' : 'info';
+        return (
+          <Pressable
+            key={x.id}
+            accessibilityRole="button"
+            onPress={() => navigation.navigate(ROUTES.AssessmentResult, { assessment_id: x.id })}
+          >
+            <Card>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <Text style={styles.bodySmall}>
+                  {formatIndonesianDate(x.created_at) || 'Tanggal belum tercatat'}
+                </Text>
+                <StatusBadge label={badgeLabel} variant={badgeVariant} />
+              </View>
+              <Text style={styles.cardTitle}>
+                {isUrgent
+                  ? 'Perlu perhatian medis'
+                  : x.status === 'model_unavailable'
+                    ? 'Analisis AI tidak tersedia'
+                    : 'Ringkasan penilaian awal'}
+              </Text>
+              <Text style={styles.bodySmall} numberOfLines={2}>
+                {x.summary || 'Buka untuk melihat rincian.'}
+              </Text>
+            </Card>
+          </Pressable>
+        );
+      })}
     </Page>
   );
 }
-
 
 export default AssessmentHistoryScreen;

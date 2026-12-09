@@ -27,9 +27,26 @@ export function ServiceStatusScreen({ navigation, route }) {
           res?.ml_assessment?.status === 'available' ||
           res?.ai_available === true;
         setAiStatus(ok ? 'available' : 'unavailable');
+        if (res?.nutrition_integration === 'available') {
+          setNourishStatus('available');
+        } else if (!ApiService.nourish?.isConfigured?.()) {
+          setNourishStatus('unavailable');
+        } else {
+          ApiService.nourish
+            ?.linkStatus?.()
+            ?.then(() => {
+              if (alive) setNourishStatus('available');
+            })
+            ?.catch((err) => {
+              if (alive) setNourishStatus(err?.status === 401 ? 'available' : 'unavailable');
+            });
+        }
       })
       ?.catch(() => {
-        if (alive) setAiStatus('unavailable');
+        if (alive) {
+          setAiStatus('unavailable');
+          setNourishStatus('unavailable');
+        }
       });
 
     ApiService.move
@@ -40,12 +57,6 @@ export function ServiceStatusScreen({ navigation, route }) {
       ?.catch(() => {
         if (alive) setMoveStatus('unavailable');
       });
-
-    if (ApiService.nourish?.isConfigured?.()) {
-      setNourishStatus('available');
-    } else {
-      setNourishStatus('unavailable');
-    }
 
     return () => {
       alive = false;
@@ -87,9 +98,7 @@ export function ServiceStatusScreen({ navigation, route }) {
     <Page
       navigation={navigation}
       route={route || { name: ROUTES.ServiceStatus }}
-      eyebrow="AMBATUFIT / STATUS LAYANAN"
-      title="STATUS LAYANAN"
-      subtitle="Ketersediaan layanan inti dan mitra saat ini."
+      title="Status Layanan"
     >
       {rows.map((row) => (
         <Card key={row.key} compact style={{ gap: 6 }}>

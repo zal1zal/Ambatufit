@@ -26,10 +26,10 @@
   "consultation.title": "Konsultasi Profesional",
   "consent.title": "Izin Berbagi Ringkasan",
   "consent.description": "Bagikan ringkasan penilaian awal yang Anda pilih kepada tenaga profesional untuk konsultasi ini.",
-  "nutrition.provider": "Sumber: AmbatuNoutrish",
+  "nutrition.provider": "Sumber: AmbatuNourish",
   "gym.provider": "Sumber: AmbatuMove",
-  "integration.unavailable": "Informasi dari layanan mitra sedang tidak tersedia. Silakan coba lagi.",
-  "integration.not_configured": "Layanan mitra belum terhubung untuk demo ini.",
+  "integration.unavailable": "Layanan mitra sedang tidak tersedia. Coba lagi nanti.",
+  "integration.not_configured": "Layanan mitra belum terhubung.",
   "empty.assessments": "Belum ada penilaian awal yang tersimpan.",
   "empty.monitoring": "Belum ada catatan perkembangan. Mulai dengan catatan pertama Anda."
 }

@@ -151,7 +151,7 @@ export function FormattedText({ text, dark = false }) {
                 borderRadius: 4,
               }}
             >
-              <Text style={{ fontFamily: fontFamilies.body, fontSize: 14, lineHeight: 21, color }}>
+              <Text style={{ fontFamily: fontFamilies.body, fontSize: 15, lineHeight: 22, color }}>
                 {renderInlineSpans(quoteMatch[1], { color, dark })}
               </Text>
             </View>
@@ -161,10 +161,10 @@ export function FormattedText({ text, dark = false }) {
         if (bulletMatch) {
           return (
             <View key={idx} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingLeft: 4 }}>
-              <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 15, lineHeight: 22, color: accent }}>
+              <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 16, lineHeight: 24, color: accent }}>
                 •
               </Text>
-              <Text style={{ flex: 1, fontFamily: fontFamilies.body, fontSize: 15, lineHeight: 22, color }}>
+              <Text style={{ flex: 1, fontFamily: fontFamilies.body, fontSize: 16, lineHeight: 24, color }}>
                 {renderInlineSpans(bulletMatch[1], { color, dark })}
               </Text>
             </View>
@@ -174,10 +174,10 @@ export function FormattedText({ text, dark = false }) {
         if (numMatch) {
           return (
             <View key={idx} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingLeft: 4 }}>
-              <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 15, lineHeight: 22, color: accent }}>
+              <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 16, lineHeight: 24, color: accent }}>
                 {numMatch[1]}.
               </Text>
-              <Text style={{ flex: 1, fontFamily: fontFamilies.body, fontSize: 15, lineHeight: 22, color }}>
+              <Text style={{ flex: 1, fontFamily: fontFamilies.body, fontSize: 16, lineHeight: 24, color }}>
                 {renderInlineSpans(numMatch[2], { color, dark })}
               </Text>
             </View>
@@ -186,9 +186,9 @@ export function FormattedText({ text, dark = false }) {
         return (
           <Text
             key={idx}
-            style={{ fontFamily: fontFamilies.body, fontSize: 15, lineHeight: 22, color: dark ? muted : color }}
+            style={{ fontFamily: fontFamilies.body, fontSize: 16, lineHeight: 24, color }}
           >
-            {renderInlineSpans(line, { color: dark ? muted : color, dark })}
+            {renderInlineSpans(line, { color, dark })}
           </Text>
         );
       })}

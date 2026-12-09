@@ -1,59 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Image, Linking, Text, View, Pressable } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
-import { t } from '../theme/copy';
 import { tokens } from '../theme/tokens';
-import { fontFamilies } from '../theme/fonts';
-import { assets } from '../theme/assets';
 import {
-  GymMapCard,
-  getCurrentUserLocation,
-  haversineKm,
-  openGymInMaps,
-} from '../components/GymMapCard';
-import {
-  CameraBarcodeScanner,
+  AccordionSection,
   Card,
-  ConsentToggle,
-  EvidenceInput,
   FormattedText,
   GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
   PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
   SafetyNotice,
-  ScreenShell,
-  ScreenState,
   SecondaryButton,
   ServiceStatusNotice,
-  SimpleTable,
   TextField,
-  TechnicalLabel,
-  cleanWebCitations,
-  formatIndonesianDate,
-  formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
-import { useAuth } from '../state/AuthContext';
-import {
-  GOAL_LABEL_ID,
-  PREF_LABEL_ID,
-  PLAN_STATUS_LABEL_ID,
-  BPOM_SCAN_PRESETS,
-  toHumanPrefList,
-  records,
-  getError,
-  findMatchedAllergies,
-  useRemote,
-  guidanceReadiness,
-  DataState,
-  Page,
-} from './screenHelpers';
+import { records, getError, useRemote, guidanceReadiness, DataState, Page } from './screenHelpers';
 
 export function GuidanceScreen({ navigation }) {
   const r = useRemote(() => ApiService.guidance.get(), [], navigation);
@@ -77,8 +39,15 @@ export function GuidanceScreen({ navigation }) {
       ?.catch(() => {
         if (alive) setLiveMoveStatus('unavailable');
       });
-    if (ApiService.nourish?.isConfigured?.()) {
-      setLiveNourishStatus('available');
+    if (ApiService.nourish?.isConfigured?.() && ApiService.nourish?.linkStatus) {
+      ApiService.nourish
+        .linkStatus()
+        .then(() => {
+          if (alive) setLiveNourishStatus('available');
+        })
+        .catch((err) => {
+          if (alive) setLiveNourishStatus(err?.status === 401 ? 'available' : 'unavailable');
+        });
     }
     return () => {
       alive = false;
@@ -109,18 +78,24 @@ export function GuidanceScreen({ navigation }) {
     <Page
       navigation={navigation}
       route={{ name: 'Guidance' }}
-      eyebrow="AMBATUFIT / PANDUAN"
-      title="PANDUAN PERSONAL"
-      subtitle="Panduan kesehatan sesuai profil, riwayat, dan preferensi Anda"
+      title="Panduan Personal"
     >
+      {readiness === 'needs_review' && (
+        <>
+          <SafetyNotice
+            level="review_recommended"
+            title="Perlu Tinjauan Profesional"
+            message="Aktivitas fisik berat ditunda sementara sampai keluhan ditinjau dokter."
+          />
+          <PrimaryButton
+            title="Konsultasi Dokter / Ahli Gizi"
+            onPress={() => navigation.navigate(ROUTES.Professionals, { specialty: 'doctor' })}
+          />
+        </>
+      )}
       <Card dark>
-        <TechnicalLabel dark>TANYA PANDUAN KESEHATAN</TechnicalLabel>
         <Text style={[styles.cardTitle, { color: tokens.color.textOnDark }]}>
-          Tanya Asisten Kesehatan Personal
-        </Text>
-        <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark }]}>
-          Jawaban disesuaikan otomatis dengan profil, tujuan kesehatan, riwayat keluhan, serta
-          referensi kesehatan tepercaya.
+          Tanya Asisten Kesehatan
         </Text>
         <TextField
           dark
@@ -128,19 +103,21 @@ export function GuidanceScreen({ navigation }) {
           value={askQuery}
           onChangeText={setAskQuery}
           multiline
-          placeholder="Contoh: Menu makanan atau olahraga apa yang aman saat saya batuk & pemulihan?"
+          placeholder="Contoh: Menu atau olahraga aman saat pemulihan batuk?"
         />
         {askError ? <Text style={styles.error}>{askError}</Text> : null}
         <PrimaryButton title="Tanyakan Sekarang" onPress={askRag} loading={askBusy} />
         {askResult ? (
           <View style={{ marginTop: 10, gap: 6 }}>
-            <TechnicalLabel dark>PENJELASAN & PANDUAN</TechnicalLabel>
-            <FormattedText text={askResult.answer} dark />
+            <FormattedText text={askResult.answer || ''} dark />
             {(askResult.retrieved_sources || [])
               .filter((src) => String(src.reference_id || '').startsWith('https://'))
-              .map((src) => (
-                <Text key={src.doc_id} style={[styles.bodySmall, { color: tokens.color.mutedOnDark }]}>
-                  • Sumber Internet: {src.title} ({src.reference_id})
+              .map((src, idx) => (
+                <Text
+                  key={src.doc_id || src.reference_id || idx}
+                  style={[styles.bodySmall, { color: tokens.color.mutedOnDark }]}
+                >
+                  • {src.title}
                 </Text>
               ))}
           </View>
@@ -150,51 +127,14 @@ export function GuidanceScreen({ navigation }) {
       {!r.loading &&
         !r.error &&
         items.map((x, i) => <GuidanceCard key={x.id || i} item={x} status={x.readiness} />)}
-      {readiness === 'needs_review' && (
-        <>
-          <SafetyNotice
-            level="review_recommended"
-            message="Aktivitas fisik dapat ditunda sampai keluhan ditinjau oleh tenaga profesional."
-          />
-          <Card>
-            <TechnicalLabel>KONSULTASI KONTEKSTUAL</TechnicalLabel>
-            <Text style={styles.cardTitle}>Tinjau Keluhan Bersama Tenaga Profesional</Text>
-            <Text style={styles.bodySmall}>
-              Riwayat penilaian Anda menunjukkan perlunya peninjauan profesional sebelum menjalankan program olahraga intensitas sedang-berat.
-            </Text>
-            <PrimaryButton
-              title="Konsultasi Dokter / Ahli Gizi"
-              onPress={() => navigation.navigate(ROUTES.Professionals, { specialty: 'doctor' })}
-            />
-          </Card>
-        </>
-      )}
-      <Card>
-        <TechnicalLabel>RENCANA & ASISTEN</TechnicalLabel>
+      <Card compact>
         <PrimaryButton
-          title="Kelola Rencana Kesehatan Personal"
+          title="Kelola Rencana Personal"
           onPress={() => navigation.navigate(ROUTES.PersonalizedPlan)}
         />
         <SecondaryButton
           title="Buka Percakapan Asisten AI"
           onPress={() => navigation.navigate(ROUTES.AssistantChat)}
-        />
-      </Card>
-      <Card>
-        <TechnicalLabel>STATUS MITRA</TechnicalLabel>
-        <ServiceStatusNotice provider="AMBATUNOURISH" status={resolvedNourishStatus} />
-        <ServiceStatusNotice provider="AMBATUMOVE" status={resolvedMoveStatus} />
-        <SecondaryButton
-          title="Lihat Status Layanan Lengkap"
-          onPress={() => navigation.navigate(ROUTES.ServiceStatus)}
-        />
-        <SecondaryButton
-          title="Informasi obat & keamanan"
-          onPress={() => navigation.navigate(ROUTES.Medications)}
-        />
-        <SecondaryButton
-          title="Informasi makanan & nutrisi"
-          onPress={() => navigation.navigate(ROUTES.Nutrition)}
         />
         {readiness === 'ready' ? (
           <SecondaryButton
@@ -203,6 +143,14 @@ export function GuidanceScreen({ navigation }) {
           />
         ) : null}
       </Card>
+      <AccordionSection title="Status Layanan Mitra" summary="AmbatuNourish · AmbatuMove">
+        <ServiceStatusNotice provider="AmbatuNourish" status={resolvedNourishStatus} />
+        <ServiceStatusNotice provider="AmbatuMove" status={resolvedMoveStatus} />
+        <SecondaryButton
+          title="Lihat Status Layanan Lengkap"
+          onPress={() => navigation.navigate(ROUTES.ServiceStatus)}
+        />
+      </AccordionSection>
     </Page>
   );
 }

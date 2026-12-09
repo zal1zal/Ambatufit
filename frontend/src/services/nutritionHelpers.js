@@ -109,12 +109,12 @@ export function computeDailyAdequacy(dailySummary, dailyTargets, planTargets = {
 export function mapTargetSourceLabel(rawSource, linked) {
   const normalized = String(rawSource || '').trim().toUpperCase();
   if (normalized === 'NUTRITION_PLAN' || normalized === 'AMBATUFIT' || normalized === 'PLAN') {
-    return 'RENCANA GIZI';
+    return 'Rencana Gizi';
   }
   if (normalized === 'USER' || normalized === 'PERSONAL' || normalized === 'MANUAL') {
-    return 'TARGET PRIBADI';
+    return 'Target Pribadi';
   }
-  return linked === false ? 'TARGET PRIBADI' : 'RENCANA GIZI';
+  return linked === false ? 'Target Pribadi' : 'Rencana Gizi';
 }
 
 export function mapSuitabilityBadge(rawStatus) {
@@ -149,9 +149,9 @@ export function mapSuitabilityBadge(rawStatus) {
 export function formatServingLabel(product) {
   if (!product) return '1 porsi';
   if (product.serving && typeof product.serving === 'string') return product.serving;
-  if (product.servingSize != null) {
+  if (product.servingSize != null && String(product.servingSize).trim() !== '') {
     const unit = product.servingUnit ? ` ${product.servingUnit}` : '';
-    return `${product.servingSize}${unit} / porsi`;
+    return `${String(product.servingSize).trim()}${unit} / porsi`;
   }
   return '1 porsi';
 }
@@ -194,10 +194,13 @@ export function extractEvidenceSummary(assessment) {
         : [];
 
   for (const entry of rawList) {
-    const text =
+    const rawCandidate =
       typeof entry === 'string'
-        ? entry.trim()
-        : (entry?.message || entry?.reason || entry?.summary || entry?.description || '').trim();
+        ? entry
+        : [entry?.message, entry?.reason, entry?.summary, entry?.description].find(
+            (c) => typeof c === 'string' && c.trim(),
+          ) || '';
+    const text = typeof rawCandidate === 'string' ? rawCandidate.trim() : '';
     if (text) {
       return text
         .replace(/\bBELUM_DAPAT_DINILAI\b/g, 'belum dapat dinilai')
