@@ -1,17 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Image, Linking, Text, View, Pressable } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import { t } from '../theme/copy';
 import { tokens } from '../theme/tokens';
 import { fontFamilies } from '../theme/fonts';
-import { assets } from '../theme/assets';
-import {
-  GymMapCard,
-  getCurrentUserLocation,
-  haversineKm,
-  openGymInMaps,
-} from '../components/GymMapCard';
 import {
   AccordionSection,
   CameraBarcodeScanner,
@@ -19,55 +12,40 @@ import {
   DosageFormVisual,
   InfoList,
   MedicationCategoryMark,
-  ConsentToggle,
-  EvidenceInput,
-  FormattedText,
-  GuidanceCard,
   MedicationInformationCard,
   MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
   PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
   SafetyNotice,
-  ScreenShell,
   ScreenState,
   SecondaryButton,
-  ServiceStatusNotice,
-  SimpleTable,
-  TextField,
   TechnicalLabel,
-  cleanWebCitations,
-  formatIndonesianDate,
-  formatSlotDateParts,
+  TextField,
   uiStyles as styles,
 } from '../components/UI';
-import { useAuth } from '../state/AuthContext';
 import {
-  GOAL_LABEL_ID,
-  PREF_LABEL_ID,
-  PLAN_STATUS_LABEL_ID,
   BPOM_SCAN_PRESETS,
-  toHumanPrefList,
-  records,
-  getError,
-  findMatchedAllergies,
-  useRemote,
-  guidanceReadiness,
   DataState,
   Page,
+  findMatchedAllergies,
+  getError,
+  records,
 } from './screenHelpers';
 
 const MEDICATION_QUICK_FILTERS = [
   { label: 'Semua', q: '', ind: '' },
-  { label: 'Demam', q: 'parasetamol', ind: '' },
+  { label: 'Demam & Nyeri', q: 'parasetamol', ind: '' },
   { label: 'Batuk', q: 'batuk', ind: '' },
   { label: 'Alergi', q: 'alergi', ind: '' },
   { label: 'Maag / Lambung', q: 'maag', ind: '' },
   { label: 'Diare', q: 'diare', ind: '' },
   { label: 'Pegal Otot', q: 'pegal', ind: '' },
   { label: 'Vitamin', q: 'vitamin', ind: '' },
+];
+
+const CATEGORY_FILTERS = [
+  { key: 'all', label: 'Semua Golongan' },
+  { key: 'obat_bebas', label: 'Obat Bebas', category: 'obat_bebas' },
+  { key: 'obat_bebas_terbatas', label: 'Obat Bebas Terbatas', category: 'obat_bebas_terbatas' },
 ];
 
 function parseBpomNie(rawCode) {
@@ -86,10 +64,10 @@ function parseBpomNie(rawCode) {
           : 'Obat Tradisional / Herbal';
   let golongan = 'Perlu verifikasi portal BPOM';
   if (p1 === 'D' || p1 === 'G') {
-    if (p2 === 'B') golongan = '🟢 Obat Bebas (Lingkaran Hijau)';
-    else if (p2 === 'T') golongan = '🔵 Obat Bebas Terbatas (Lingkaran Biru)';
-    else if (p2 === 'K') golongan = '🔴 Obat Keras (Lingkaran Merah — Wajib Resep Dokter)';
-    else if (p2 === 'N') golongan = '🔴 Narkotika (Pengawasan Ketat Dokter)';
+    if (p2 === 'B') golongan = 'Obat Bebas (Lingkaran Hijau)';
+    else if (p2 === 'T') golongan = 'Obat Bebas Terbatas (Lingkaran Biru)';
+    else if (p2 === 'K') golongan = 'Obat Keras (Lingkaran Merah — Wajib Resep Dokter)';
+    else if (p2 === 'N') golongan = 'Narkotika (Pengawasan Ketat Dokter)';
   } else if (p1 === 'S') {
     golongan = 'Suplemen Kesehatan Terdaftar BPOM';
   } else if (p1 === 'T') {
@@ -108,6 +86,7 @@ export function MedicationsScreen({ navigation, route }) {
   const [query, setQuery] = useState('');
   const [indication, setIndication] = useState('');
   const [activeFilter, setActiveFilter] = useState('Semua');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [data, setData] = useState(null);
   const [knowledgeRes, setKnowledgeRes] = useState(null);
   const [knowledgeLoading, setKnowledgeLoading] = useState(false);
@@ -259,10 +238,10 @@ export function MedicationsScreen({ navigation, route }) {
           golongan:
             parsedNie?.golongan ||
             (String(foundProd.registration_number || '').startsWith('DBL')
-              ? '🟢 Obat Bebas (Lingkaran Hijau)'
+              ? 'Obat Bebas (Lingkaran Hijau)'
               : String(foundProd.registration_number || '').startsWith('DTL')
-                ? '🔵 Obat Bebas Terbatas (Lingkaran Biru)'
-                : '🔴 Obat Keras / Pengawasan Dokter'),
+                ? 'Obat Bebas Terbatas (Lingkaran Biru)'
+                : 'Obat Keras / Pengawasan Dokter'),
           detail: parsedNie ? `${parsedNie.jenis} · ${parsedNie.asal} · Reg. ${parsedNie.tahun}` : '—',
           note: '',
         });
@@ -294,7 +273,11 @@ export function MedicationsScreen({ navigation, route }) {
     }
   };
 
-  const items = records(data);
+  const rawItems = records(data);
+  const items =
+    categoryFilter === 'all'
+      ? rawItems
+      : rawItems.filter((item) => item?.category === categoryFilter);
   const infoStatus = data?.information_status;
   const productHits = knowledgeRes?.items || [];
 
@@ -308,16 +291,13 @@ export function MedicationsScreen({ navigation, route }) {
         <SafetyNotice level="review_recommended" message={t('medication.disclaimer')} />
       ) : null}
       {!assessmentId && (
-        <Card>
-          <TextField
-            label="Cari obat atau keluhan"
-            value={query}
-            onChangeText={(txt) => {
-              setActiveFilter('');
-              setQuery(txt);
-            }}
-            placeholder="Contoh: parasetamol, maag, batuk"
-          />
+        <Card style={{ gap: 12 }}>
+          <View style={{ gap: 4 }}>
+            <TechnicalLabel>PINTASAN KELUHAN RINGAN</TechnicalLabel>
+            <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+              Pilih keluhan umum untuk langsung menyaring referensi Obat Bebas & Obat Bebas Terbatas.
+            </Text>
+          </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {MEDICATION_QUICK_FILTERS.map((f) => {
               const selected = activeFilter === f.label;
@@ -331,10 +311,10 @@ export function MedicationsScreen({ navigation, route }) {
                     setIndication(f.ind);
                   }}
                   style={{
-                    minHeight: 44,
+                    minHeight: 40,
                     justifyContent: 'center',
-                    paddingVertical: 8,
-                    paddingHorizontal: 14,
+                    paddingVertical: 7,
+                    paddingHorizontal: 13,
                     borderRadius: tokens.radius.pill,
                     borderWidth: 1,
                     borderColor: selected ? tokens.color.accent : tokens.color.border,
@@ -356,13 +336,126 @@ export function MedicationsScreen({ navigation, route }) {
               );
             })}
           </View>
-          <SecondaryButton title="Cari informasi obat" onPress={() => load()} />
+          <View
+            style={{
+              borderTopWidth: 1,
+              borderTopColor: tokens.color.grid,
+              paddingTop: 10,
+              gap: 8,
+            }}
+          >
+            <TechnicalLabel>GOLONGAN OBAT</TechnicalLabel>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {CATEGORY_FILTERS.map((cf) => {
+                const selected = categoryFilter === cf.key;
+                return (
+                  <Pressable
+                    key={cf.key}
+                    accessibilityRole="button"
+                    onPress={() => setCategoryFilter(cf.key)}
+                    style={{
+                      minHeight: 38,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                      paddingVertical: 6,
+                      paddingHorizontal: 12,
+                      borderRadius: tokens.radius.pill,
+                      borderWidth: 1,
+                      borderColor: selected ? tokens.color.accent : tokens.color.border,
+                      backgroundColor: selected
+                        ? tokens.color.accentBackground
+                        : tokens.color.surface,
+                    }}
+                  >
+                    {cf.category ? <MedicationCategoryMark category={cf.category} size={13} /> : null}
+                    <Text
+                      style={{
+                        fontFamily: fontFamilies.bodySemiBold,
+                        fontSize: 13,
+                        color: selected ? tokens.color.accent : tokens.color.text,
+                      }}
+                    >
+                      {cf.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+          <View
+            style={{
+              borderTopWidth: 1,
+              borderTopColor: tokens.color.grid,
+              paddingTop: 10,
+              gap: 8,
+            }}
+          >
+            <TextField
+              label="Cari nama obat atau keluhan"
+              value={query}
+              onChangeText={(txt) => {
+                setActiveFilter('');
+                setQuery(txt);
+              }}
+              placeholder="Contoh: parasetamol, maag, batuk"
+            />
+            <SecondaryButton title="Cari informasi obat" onPress={() => load()} />
+          </View>
           {knowledgeRes?.corrected_query ? (
             <Text style={styles.bodySmall}>
               Hasil mirip: {knowledgeRes.corrected_query}
             </Text>
           ) : null}
         </Card>
+      )}
+      {!assessmentId && (
+        <AccordionSection
+          title="Panduan Penanda Golongan Obat"
+          summary="Pahami arti lingkaran hijau, biru, dan batas edukasi aplikasi"
+        >
+          <View style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+              <View style={{ marginTop: 3 }}>
+                <MedicationCategoryMark category="obat_bebas" size={16} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.body, { fontFamily: fontFamilies.bodySemiBold, marginTop: 0 }]}>
+                  Obat Bebas (Lingkaran Hijau)
+                </Text>
+                <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                  Dapat diperoleh tanpa resep untuk keluhan ringan. Tetap perhatikan aturan pakai di kemasan.
+                </Text>
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+              <View style={{ marginTop: 3 }}>
+                <MedicationCategoryMark category="obat_bebas_terbatas" size={16} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.body, { fontFamily: fontFamilies.bodySemiBold, marginTop: 0 }]}>
+                  Obat Bebas Terbatas (Lingkaran Biru)
+                </Text>
+                <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                  Dapat diperoleh tanpa resep, namun memiliki peringatan khusus dan perlu perhatian efek samping.
+                </Text>
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+              <View style={{ marginTop: 3 }}>
+                <MedicationCategoryMark registrationNumber="DKL0000000000A1" size={16} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.body, { fontFamily: fontFamilies.bodySemiBold, marginTop: 0 }]}>
+                  Obat Keras (Lingkaran Merah)
+                </Text>
+                <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                  Wajib resep dokter dan tidak direkomendasikan secara mandiri di aplikasi ini.
+                </Text>
+              </View>
+            </View>
+          </View>
+        </AccordionSection>
       )}
       {!assessmentId && (
         <AccordionSection
@@ -537,7 +630,17 @@ export function MedicationsScreen({ navigation, route }) {
       {!loading && !error && infoStatus === 'available' && !items.length && !productHits.length && !knowledgeLoading && (
         <ScreenState
           title="Tidak ada hasil cocok"
-          message={data?.message || t('medications.empty')}
+          message={
+            categoryFilter !== 'all' && rawItems.length > 0
+              ? 'Tidak ada obat pada golongan yang dipilih untuk pencarian ini.'
+              : data?.message || t('medications.empty')
+          }
+          action={categoryFilter !== 'all' && rawItems.length > 0 ? 'Tampilkan semua golongan' : undefined}
+          onPress={
+            categoryFilter !== 'all' && rawItems.length > 0
+              ? () => setCategoryFilter('all')
+              : undefined
+          }
         />
       )}
       {!loading &&
