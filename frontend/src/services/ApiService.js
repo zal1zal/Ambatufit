@@ -265,9 +265,15 @@ export const ApiService = {
     create: async (input) =>
       validateResponse(
         assessmentResultSchema,
-        await core('/assessments', 'POST', validate(assessmentInputSchema, input)),
+        await request({
+          path: '/assessments',
+          method: 'POST',
+          body: validate(assessmentInputSchema, input),
+          timeout: 30000,
+        }),
       ),
-    analyzeText: (payload) => core('/assessments/analyze-text', 'POST', payload),
+    analyzeText: (payload) =>
+      request({ path: '/assessments/analyze-text', method: 'POST', body: payload, timeout: 30000 }),
     list: (limit = 20, offset = 0) => checked(listSchema(assessmentListItemSchema), core(`/assessments${qs({ limit, offset })}`)),
     get: async (id) =>
       validateResponse(
@@ -277,7 +283,8 @@ export const ApiService = {
   },
   guidance: {
     get: () => checked(guidanceSchema, core('/guidance')),
-    ask: (payload) => core('/guidance/ask', 'POST', payload),
+    ask: (payload) =>
+      request({ path: '/guidance/ask', method: 'POST', body: payload, timeout: 30000 }),
   },
   medications: {
     search: ({ query, indication, limit = 20, offset = 0 } = {}) =>
@@ -286,11 +293,15 @@ export const ApiService = {
         core(`/medications${qs({ query, indication, limit, offset })}`),
       ),
     get: (id) => checked(medicationDetailSchema, core(`/medications/${encodeURIComponent(id)}`)),
-    barcodeLookup: (code) => core(`/medications/barcode-lookup${qs({ code })}`),
+    barcodeLookup: (code) =>
+      request({ path: `/medications/barcode-lookup${qs({ code })}`, timeout: 25000 }),
     forAssessment: (assessmentId) =>
       checked(
         medicationInformationSchema,
-        core(`/assessments/${encodeURIComponent(assessmentId)}/medication-information`),
+        request({
+          path: `/assessments/${encodeURIComponent(assessmentId)}/medication-information`,
+          timeout: 25000,
+        }),
       ),
   },
   monitoring: {
