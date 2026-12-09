@@ -23,9 +23,9 @@ import {
   PrimaryButton,
   SecondaryButton,
   StatusBadge,
-  TechnicalLabel,
   uiStyles as styles,
 } from '../components/UI';
+import { PagedShortcutGrid } from '../components/PagedShortcutGrid';
 import { useAuth } from '../state/AuthContext';
 import { GOAL_LABEL_ID, useRemote, guidanceReadiness, Page } from './screenHelpers';
 
@@ -178,67 +178,14 @@ export function HomeScreen({ navigation }) {
         </View>
       </View>
 
-      {/* Horizontal Scrollable Shortcut Icons (10 unique icons) */}
-      <View style={{ gap: 8, marginTop: 4 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={styles.sectionTitle}>Akses cepat</Text>
-          <TechnicalLabel>GESER →</TechnicalLabel>
-        </View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: isCompact ? 8 : 10, paddingVertical: 2 }}
-        >
-          {shortcuts.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Pressable
-                key={item.key}
-                accessibilityRole="button"
-                accessibilityLabel={item.label}
-                onPress={() => navigation.navigate(item.route)}
-                style={({ pressed }) => ({
-                  width: isCompact ? 76 : 82,
-                  minHeight: 84,
-                  alignItems: 'center',
-                  justifyContent: 'flex-start',
-                  paddingTop: 4,
-                  gap: 6,
-                  opacity: pressed ? 0.75 : 1,
-                })}
-              >
-                <View
-                  style={{
-                    width: 54,
-                    height: 48,
-                    borderRadius: tokens.radius.md,
-                    borderWidth: 1,
-                    borderColor: tokens.color.border,
-                    backgroundColor: tokens.color.surface,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Icon width={24} color={tokens.color.text} />
-                </View>
-                <Text
-                  numberOfLines={1}
-                  style={{
-                    fontFamily: fontFamilies.bodyMedium,
-                    fontSize: 12,
-                    lineHeight: 16,
-                    letterSpacing: 0.1,
-                    color: tokens.color.text,
-                    textAlign: 'center',
-                  }}
-                >
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+      {/* Paged Shortcut Grid (4 tombol per halaman) */}
+      <PagedShortcutGrid
+        title="Akses cepat"
+        items={shortcuts}
+        pageSize={4}
+        isCompact={isCompact}
+        onSelectItem={(item) => navigation.navigate(item.route)}
+      />
 
       {/* 1 Kartu Ringkasan Dinamis */}
       <Card style={{ padding: 16, gap: 8, marginTop: 4 }}>

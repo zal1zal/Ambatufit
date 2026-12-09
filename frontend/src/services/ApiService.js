@@ -22,8 +22,12 @@ import {
   conversationSchema, chatMessageSchema, chatTurnSchema,
   personalizedPlanSchema, progressSummarySchema,
   ambatuMoveEnvelopeSchema, ambatuMoveFacilitySchema, ambatuMoveGymSchema,
-  nourishLinkStatusSchema, nourishPlanSchema, nourishDailyTargetsSchema,
-  nourishDailySummarySchema, nourishPreferenceSchema, nourishBookingOfferSchema,
+  nourishLinkStatusSchema, nourishPlanSchema, nourishConflictsSchema,
+  nourishDailyTargetsSchema, nourishDailySummarySchema, nourishPreferenceSchema,
+  nourishBookingOfferSchema, nourishProductSchema, nourishProductListSchema,
+  nourishProductAssessmentSchema, nourishMealAssessmentSchema,
+  nourishComparisonResponseSchema, nourishCompareInputSchema,
+  nourishFavoriteListSchema, nourishMealPlanListSchema,
 } from '../contracts/schemas';
 import { z } from 'zod';
 
@@ -99,9 +103,10 @@ async function request({
       if (response.status === 401 && clearSessionOn401) await AuthSession.clear();
       throw new ApiError({
         status: response.status,
-        code: envelope.code || `http_${response.status}`,
+        code: envelope.code || data?.code || `http_${response.status}`,
         requestId: envelope.request_id || data?.meta?.request_id || requestId,
         message: envelope.message || data?.message || 'Permintaan belum dapat diproses.',
+        data: data?.data ?? envelope.data ?? data,
       });
     }
     return data;
@@ -130,27 +135,32 @@ const move = (path) => {
 };
 let nourishMemoryToken = null;
 
-const nourish = (path, method = 'GET', body, { auth = true } = {}) => {
+const nourish = async (path, method = 'GET', body, { auth = true, clearSessionOn401 = false } = {}) => {
   const base = getNourishBase();
   if (!base) {
-    return Promise.reject(
-      new ApiError({
-        code: 'not_configured',
-        message: 'Layanan AmbatuNourish belum dikonfigurasi.',
-      }),
-    );
+    throw new ApiError({
+      code: 'not_configured',
+      message: 'Layanan AmbatuNourish belum dikonfigurasi.',
+    });
   }
-  const extraHeaders =
-    auth && nourishMemoryToken ? { Authorization: `Bearer ${nourishMemoryToken}` } : {};
-  return request({
-    base,
-    path,
-    method,
-    body,
-    auth: auth && !nourishMemoryToken,
-    clearSessionOn401: false,
-    headers: extraHeaders,
-  });
+  const usingMemoryToken = Boolean(auth && nourishMemoryToken);
+  const extraHeaders = usingMemoryToken ? { Authorization: `Bearer ${nourishMemoryToken}` } : {};
+  try {
+    return await request({
+      base,
+      path,
+      method,
+      body,
+      auth: auth && !usingMemoryToken,
+      clearSessionOn401,
+      headers: extraHeaders,
+    });
+  } catch (err) {
+    if (err?.status === 401 && usingMemoryToken) {
+      nourishMemoryToken = null;
+    }
+    throw err;
+  }
 };
 const partner = async (path) => {
   try {
@@ -428,17 +438,25 @@ export const ApiService = {
       return data;
     },
     linkStatus: () => checked(nourishLinkStatusSchema, nourish('/auth/ambatufit')),
+    linkAccount: (payload = {}) =>
+      checked(nourishLinkStatusSchema, nourish('/auth/ambatufit/link', 'POST', payload)),
+    unlinkAccount: () => nourish('/auth/ambatufit/link', 'DELETE'),
     nutritionPlan: async () => {
       const res = await nourish('/nutrition-plan');
       if (res === null) return null;
       return validateResponse(nourishPlanSchema, res);
     },
+    bookingOffer: () => checked(nourishBookingOfferSchema, nourish('/nutrition-plan/booking-offer')),
+    conflicts: () => checked(nourishConflictsSchema, nourish('/nutrition-plan/conflicts')),
     dailyTargets: () => checked(nourishDailyTargetsSchema, nourish('/consumption/daily-targets')),
     dailySummary: (date, timezone = 'Asia/Jakarta') =>
       checked(
         nourishDailySummarySchema,
         nourish(`/consumption/daily-summary${qs({ date, timezone })}`),
       ),
+    mealPlans: ({ from, to } = {}) =>
+      checked(nourishMealPlanListSchema, nourish(`/meal-plans${qs({ from, to })}`)),
+    favorites: () => checked(nourishFavoriteListSchema, nourish('/favorites')),
     preferences: () =>
       checked(
         z.union([nourishPreferenceSchema, z.array(nourishPreferenceSchema)]),
@@ -449,7 +467,19 @@ export const ApiService = {
         nourishPreferenceSchema,
         nourish(`/preferences/${encodeURIComponent(id)}`, 'PUT', payload),
       ),
-    bookingOffer: () => checked(nourishBookingOfferSchema, nourish('/nutrition-plan/booking-offer')),
+    products: ({ q, page, source } = {}) =>
+      checked(nourishProductListSchema, nourish(`/products${qs({ q, page, source })}`)),
+    productDetail: (id) =>
+      checked(nourishProductSchema, nourish(`/products/${encodeURIComponent(id)}`)),
+    assessProduct: (payload) =>
+      checked(nourishProductAssessmentSchema, nourish('/assessment/product', 'POST', payload)),
+    assessMeal: (payload) =>
+      checked(nourishMealAssessmentSchema, nourish('/assessment/meal', 'POST', payload)),
+    compareProducts: async (payload) =>
+      checked(
+        nourishComparisonResponseSchema,
+        nourish('/assessment/compare', 'POST', validate(nourishCompareInputSchema, payload)),
+      ),
   },
   system: { capabilities: () => checked(capabilitiesSchema, core('/system/capabilities')) },
 };

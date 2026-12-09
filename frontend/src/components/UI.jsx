@@ -975,21 +975,37 @@ export function EvidenceInput({ evidence, value, onChange, error }) {
     </Card>
   );
 }
-export function ScreenShell({ children, accentBarHeight = 7, contentStyle }) {
+export function ScreenShell({
+  children,
+  accentBarHeight = 7,
+  contentStyle,
+  includeBottomInset = true,
+}) {
+  const safeEdges = includeBottomInset
+    ? ['top', 'left', 'right', 'bottom']
+    : ['top', 'left', 'right'];
   return (
     <SafeAreaView
-      edges={['top', 'left', 'right']}
+      edges={safeEdges}
       style={{ flex: 1, backgroundColor: tokens.color.background }}
     >
       <View style={{ height: accentBarHeight, backgroundColor: tokens.color.primary }} />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
       >
         <ScrollView
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.screen, contentStyle]}
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[
+            styles.screen,
+            { paddingBottom: includeBottomInset ? 40 : 28 },
+            contentStyle,
+          ]}
         >
           {children}
         </ScrollView>

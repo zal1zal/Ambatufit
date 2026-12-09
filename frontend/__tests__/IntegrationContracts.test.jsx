@@ -51,11 +51,16 @@ test.each(['ready', 'needs_review'])('guidance uses item readiness %s and contro
   if (readiness === 'needs_review') expect(view.getByText('Perlu peninjauan profesional sebelum aktivitas fisik.')).toBeTruthy();
 });
 
-test('home renders clear senior-friendly Indonesian carousel and shortcuts without system jargon', async () => {
+test('home renders clear senior-friendly Indonesian carousel and 4-button paged shortcuts without system jargon', async () => {
   ApiService.guidance.get.mockResolvedValue({ items: [], provider_status: {} });
   const view = render(<HomeScreen navigation={navigation} />);
   await waitFor(() => expect(view.getByText('Cek Gejala dengan AI')).toBeTruthy());
   expect(view.getByText('Akses cepat')).toBeTruthy();
+  expect(view.getByText('1 / 3')).toBeTruthy();
+  expect(view.getByText('Nutrisi')).toBeTruthy();
+  expect(view.queryByText('Info Obat')).toBeNull();
+  fireEvent.press(view.getByLabelText('Berikutnya'));
+  expect(view.getByText('2 / 3')).toBeTruthy();
   expect(view.getByText('Info Obat')).toBeTruthy();
   expect(view.getByText('Ringkasan hari ini')).toBeTruthy();
   expect(view.queryByText(/AI: TERSEDIA|SYS\.01/i)).toBeNull();
