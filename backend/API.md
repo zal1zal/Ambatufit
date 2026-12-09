@@ -1,266 +1,179 @@
-# Dokumentasi Publik & Integrasi Mitra — AmbatuFit Core API (`/api/v1`)
+# AmbatuFit API — Panduan Ringkas & Contoh JSON
 
-Dokumen ini merupakan referensi resmi **AmbatuFit Core API** untuk integrasi lintas kelompok (seperti **AmbatuNoutrish** dan **AmbatuMove**), aplikasi mobile Expo AmbatuFit, serta pengujian layanan pada perangkat STB / Cloudflare Tunnel.
+Dokumentasi referensi resmi untuk **AmbatuFit STB Microservice** (`Core API` + `Partner API` + `Integration API`).
 
----
-
-## 1. Pemisahan Layanan (Service Boundary)
-
-Sesuai arsitektur DDD revisi 2 (`18224007_18224089_AmbatuFit_DDD (2).pdf`) dan panduan implementasi:
-
-1. **AmbatuFit Core API (STB Microservice — Publik untuk Mitra & Klien Mobile)**
-   - **Base Path:** `/api/v1` (ditambah health check di `/api/health`, `/api/v1/health`, `/health`, dokumentasi interaktif di `/api/docs` & `/docs`, serta skema OpenAPI di `/api/openapi.json` & `/openapi.json`).
-   - **Routing Cloudflare Tunnel STB:**
-     - `https://ambatufit.stei.fun/api/*` → `http://localhost:80` (AmbatuFit Nginx Gateway & Core API).
-     - `https://ambatufit.stei.fun` (root) → `https://localhost:1122` (aaPanel).
-     - `https://katalogku-zikra.stei.fun` → `http://localhost:8080` (kelompok lain).
-   - **Tanggung Jawab:** Tiga *bounded context* internal AmbatuFit:
-     - `Identity & Access Context` (`/api/v1/auth/*`, `/api/v1/consents/*`)
-     - `Personal Health Intelligence Context` (`/api/v1/profile`, `/api/v1/assessments/*`, `/api/v1/guidance`, `/api/v1/medications/*`, `/api/v1/monitoring/*`, `/api/v1/plans/*`, `/api/v1/progress/*`, `/api/v1/conversations/*`, `/api/v1/diseases/*`, `/api/v1/knowledge/medications/*`, `/api/v1/system/capabilities`)
-     - `Consultation & Booking Context` (`/api/v1/professionals/*`, `/api/v1/bookings/*`, `/api/v1/professional/*`, serta **Partner API** `/api/v1/partner/*`)
-2. **Off-STB Integration Service (`backend/integration/server.py` — Internal AmbatuFit)**
-   - **Base Path:** `/integration/v1` (`port 8200` pada host off-STB).
-   - **Tanggung Jawab:** Adapter internal AmbatuFit yang **mengonsumsi** API eksternal milik mitra (`AmbatuNoutrish` untuk `/integration/v1/nutrition/foods` dan `AmbatuMove` untuk `/integration/v1/fitness/gyms`). Layanan ini **bukan** endpoint publik untuk dipanggil oleh mitra.
-3. **Off-STB AI Inference Service (`backend/ai/server.py` — Internal AmbatuFit)**
-   - **Base Path:** `/internal/v1/infer` (`port 8100` pada host off-STB).
-   - **Tanggung Jawab:** Layanan inferensi ML DDXPlus, NLP ekstraksi keluhan, dan RAG internal untuk Core API, dilindungi header internal `X-Service-Token`.
+- **Production Base URL:** `https://ambatufit.stei.fun/api/v1`
+- **Integration Base URL:** `https://ambatufit.stei.fun/api/integration/v1`
+- **Health Check:** `GET https://ambatufit.stei.fun/api/health`
+- **Swagger UI:** `https://ambatufit.stei.fun/api/docs`
+- **OpenAPI JSON:** `https://ambatufit.stei.fun/api/openapi.json`
 
 ---
 
-## 2. Peta URL & Status Deployment Publik
+## 1. Autentikasi & Keamanan
 
-| Komponen | URL Terkonfigurasi / Kanonis | Status Verifikasi Aktual (22 Nov 2026) |
-| :--- | :--- | :--- |
-| **Repositori GitHub Kanonis** | `https://github.com/zal1zal/ambatufit` | **TERVERIFIKASI (`HTTP 200 OK`)** |
-| **Dokumentasi API di GitHub** | `https://github.com/zal1zal/ambatufit/blob/main/README.md` | **TERVERIFIKASI (`HTTP 200 OK`)** |
-| **Kontrak OpenAPI JSON (GitHub)** | `https://github.com/zal1zal/ambatufit/blob/main/backend/contracts/openapi.json` | **TERVERIFIKASI (`HTTP 200 OK`)** |
-| **Domain Publik Cloudflare Tunnel** | `https://ambatufit.stei.fun` (root → aaPanel `:1122`, `/api/*` → API `:80`) | **BELUM TERVERIFIKASI LIVE DI STB** — Konfigurasi gateway & port `80` telah disesuaikan; verifikasi live dilakukan setelah container dinyalakan di STB. |
-| **Base URL Core API Publik (Target Tunnel)** | `https://ambatufit.stei.fun/api/v1` (placeholder sebelumnya `<VERIFIED_AMBATUFIT_CORE_BASE_URL>`) | **MENUNGGU VERIFIKASI LIVE STB** — Gunakan prefix `/api` agar diteruskan ke port `80` STB. |
-| **Swagger UI (via Cloudflare `/api`)** | `https://ambatufit.stei.fun/api/docs` (lokal: `http://127.0.0.1:8000/docs`) | **TERVERIFIKASI LOKAL (`HTTP 200 OK`)** |
-| **OpenAPI JSON Endpoint (via Cloudflare `/api`)** | `https://ambatufit.stei.fun/api/openapi.json` (lokal: `http://127.0.0.1:8000/openapi.json`) | **TERVERIFIKASI LOKAL (`HTTP 200 OK`)** |
-| **Health-Check Endpoint (via Cloudflare `/api`)** | `https://ambatufit.stei.fun/api/health` & `/api/v1/health` (lokal: `/health`) | **TERVERIFIKASI LOKAL (`HTTP 200 OK`)** |
+AmbatuFit menerapkan **autentikasi ganda** (privat — tanpa kredensial valid, endpoint mengembalikan `401 Unauthorized`):
 
----
+| Mode | Header | Penggunaan |
+|---|---|---|
+| **Partner API Key (Tanpa Login)** | `X-API-Key: <PARTNER_API_KEY>` | Akses langsung seluruh endpoint **Partner API** (`/api/v1/partner/*`) maupun endpoint pengguna (`/api/v1/plans`, `/api/v1/profile`, `/api/v1/bookings`) untuk kelompok mitra (**AmbatuNourish** & **AmbatuMove**) tanpa perlu `POST /auth/login`. Opsional: sertakan `X-Partner-User-Email` untuk memilih akun tertentu (default: `pengguna.demo@ambatufit.local`). |
+| **User / Professional JWT** | `Authorization: Bearer <access_token>` | Akses dari aplikasi mobile untuk peran `user` dan `professional` (mendukung *token revocation* saat logout & RBAC `403` untuk endpoint dokter). |
+| **Service Token (Internal)** | `X-Service-Token: <INTEGRATION_API_TOKEN>` | Akses server-to-server ke `/api/integration/v1/*` (aplikasi mobile cukup memakai Bearer JWT yang sama). |
 
-## 3. Konfigurasi Lingkungan Integrasi Mitra (Di Luar STB)
-
-Mitra eksternal atau layanan integrasi di luar STB yang memanggil **AmbatuFit Core API** wajib menggunakan variabel lingkungan berikut (selalu berakhir dengan `/api/v1`):
-
-```dotenv
-# Hanya untuk host integrasi di luar STB.
-# Base URL mitra berakhir di /api/v1.
-AMBATUFIT_BASE_URL=<VERIFIED_AMBATUFIT_CORE_BASE_URL>
-```
-
-> **Catatan:** Setelah stack Docker STB dinyalakan (`docker compose up -d --build` pada port `80`), setel `AMBATUFIT_BASE_URL=https://ambatufit.stei.fun/api/v1`. Jangan gunakan `http://127.0.0.1:8000/api/v1` untuk integrasi lintas perangkat/kelompok.
+> **Rate Limiting (Nginx Gateway):** `15 req/detik` (`burst=20`). Melebihi batas mengembalikan **`HTTP 429 Too Many Requests`** + header `Retry-After: 5`.
 
 ---
 
-## 4. Persyaratan Autentikasi (Tanpa Membocorkan Rahasia)
+## 2. Format Error Standar
 
-AmbatuFit Core API menerapkan tiga skema akses sesuai konteks penggunaannya:
-
-1. **Partner Server-to-Server API (`X-API-Key`) — Untuk Kelompok Mitra (`AmbatuNoutrish`, `AmbatuMove`, dll.)**
-   - Berlaku pada endpoint `/api/v1/partner/*`.
-   - Sertakan header HTTP:
-     ```http
-     X-API-Key: <PARTNER_API_KEY_YANG_DIBERIKAN_TIM_AMBATUFIT>
-     ```
-   - Server AmbatuFit memvalidasi kunci tersebut terhadap variabel lingkungan `PARTNER_API_KEYS` (format `provider_id:api_key`) tanpa mengekspos kunci di repositori publik.
-2. **Pengguna & Tenaga Profesional (`Authorization: Bearer <JWT>`)**
-   - Berlaku pada endpoint profil, penilaian gejala, panduan personal, katalog obat, pemantauan harian, rencana kesehatan, dan pemesanan konsultasi pengguna.
-   - Dapatkan token melalui `POST /api/v1/auth/login` (atau daftar terlebih dahulu di `POST /api/v1/auth/register`), lalu kirimkan header:
-     ```http
-     Authorization: Bearer <ACCESS_TOKEN>
-     ```
-   - Sesi dapat diakhiri dan token dicabut di sisi server melalui `POST /api/v1/auth/logout`.
-3. **Endpoint Publik / Tanpa Autentikasi**
-   - `GET /api/health`, `GET /api/v1/health`, `GET /health`
-   - `GET /api/v1/system/capabilities`
-   - `GET /api/v1/assessments/evidences`
-   - `GET /api/v1/professionals`
-   - `GET /api/docs`, `GET /api/redoc`, `GET /api/openapi.json` (serta `/docs`, `/redoc`, `/openapi.json` untuk akses lokal)
-
----
-
-## 5. Spesifikasi Endpoint Partner API (`/api/v1/partner/*`)
-
-### 5.1 Daftar Tenaga Profesional (`doctor` | `dietitian`)
-- **Request:**
-  ```http
-  GET /api/v1/partner/professionals?specialty=dietitian
-  X-API-Key: <PARTNER_API_KEY>
-  Accept: application/json
-  ```
-- **Response (`200 OK`):**
-  ```json
-  {
-    "items": [
-      {
-        "id": "pro-diet-001",
-        "display_name": "Ahli Gizi DEMO",
-        "specialty": "dietitian",
-        "description": "Konsultan nutrisi gaya hidup sehat.",
-        "is_active": true
-      }
-    ],
-    "total": 1
-  }
-  ```
-
-### 5.2 Daftar Slot Jadwal Tenaga Profesional
-- **Request:**
-  ```http
-  GET /api/v1/partner/professionals/pro-diet-001/slots
-  X-API-Key: <PARTNER_API_KEY>
-  Accept: application/json
-  ```
-- **Response (`200 OK`):**
-  ```json
-  {
-    "items": [
-      {
-        "id": "slot-diet-1",
-        "professional_id": "pro-diet-001",
-        "starts_at": "2026-11-23T09:00:00Z",
-        "ends_at": "2026-11-23T10:00:00Z",
-        "is_available": true
-      }
-    ],
-    "total": 1
-  }
-  ```
-
-### 5.3 Buat Pemesanan Konsultasi dari Aplikasi Mitra
-- **Request:**
-  ```http
-  POST /api/v1/partner/bookings
-  X-API-Key: <PARTNER_API_KEY>
-  Content-Type: application/json
-
-  {
-    "external_user_ref": "partner-user-001",
-    "professional_id": "pro-diet-001",
-    "slot_id": "slot-diet-1"
-  }
-  ```
-- **Response (`201 Created`):**
-  ```json
-  {
-    "id": "bk-0123456789ab",
-    "external_user_ref": "partner-user-001",
-    "professional_id": "pro-diet-001",
-    "slot_id": "slot-diet-1",
-    "status": "confirmed",
-    "created_at": "2026-11-22T11:25:00Z",
-    "professional_name": "Siti Aminah, S.Gz, RD (Ahli Gizi Kebugaran)",
-    "starts_at": "2026-11-23T09:00:00Z",
-    "ends_at": "2026-11-23T10:00:00Z"
-  }
-  ```
-- **Kondisi Konflik (`409 Conflict`):** Dikembalikan apabila `slot_id` sudah dipesan atau tidak tersedia.
-
-### 5.4 Daftar Pemesanan Konsultasi Milik Mitra
-- **Request:**
-  ```http
-  GET /api/v1/partner/bookings?external_user_ref=partner-user-001
-  X-API-Key: <PARTNER_API_KEY>
-  Accept: application/json
-  ```
-- Hanya mengembalikan pemesanan yang dibuat menggunakan `X-API-Key` mitra tersebut (terisolasi per `provider_id`).
-
-### 5.5 Rekomendasi Aktivitas Fisik (Dengan Safety Gate Cedera)
-- **Request:**
-  ```http
-  GET /api/v1/partner/recommendations/physical-activity?health_goal=active_lifestyle&activity_preference=running&has_injury=false
-  X-API-Key: <PARTNER_API_KEY>
-  Accept: application/json
-  ```
-- Query opsional:
-  - `health_goal`: `general_wellbeing` | `balanced_nutrition` | `active_lifestyle` | `muscle_gain`
-  - `activity_preference`: daftar tag dipisahkan koma (mis. `running,cycling,strength,yoga,walking`)
-  - `has_injury` (`bool`, default `false`) & `injury_area` (`string`, mis. `lutut`)
-  - `include_general` (`bool`, default `true`)
-- **Perilaku Safety Gate:** apabila `has_injury=true` atau `injury_area` diisi, `safety_status` bernilai `"caution_injury_reported"`, `consultation_recommended` bernilai `true`, daftar dokter aktif dikembalikan di `recommended_professionals`, seluruh latihan intensitas sedang/berat (`injury_safe: false`) disembunyikan, dan seluruh item yang tampil berstatus `readiness: "needs_review"`.
-
-### 5.6 Pemeriksaan Awal Keluhan Sakit / Cedera & Rekomendasi Aksi (`POST /api/v1/partner/injury-check`)
-- **Request:**
-  ```http
-  POST /api/v1/partner/injury-check
-  X-API-Key: <PARTNER_API_KEY>
-  Content-Type: application/json
-
-  {
-    "external_user_ref": "move-user-001",
-    "complaint": "Lutut sakit dan bengkak setelah bermain futsal",
-    "body_part": "knee",
-    "pain_scale": 7,
-    "duration_days": 2,
-    "occurred_during_activity": "futsal",
-    "symptoms": ["bengkak", "tidak_bisa_menumpu"]
-  }
-  ```
-- **Response (`200 OK`):** mengembalikan triase 3 tingkat deterministik:
-  - `urgency_level`: `"urgent"` | `"review_recommended"` | `"self_care"`
-  - `recommended_action_code`: `"seek_emergency_care"` | `"consult_doctor"` | `"self_care_and_monitor"`
-  - `activity_clearance`: `"stop_immediately"` | `"pause_affected_area"` | `"modify_low_impact"`
-  - `checks_to_perform`: langkah pemeriksaan mandiri awal yang perlu dilakukan pengguna
-  - `recommended_actions`: daftar aksi terurut (`priority`: `immediate` / `short_term` / `monitoring`)
-  - `when_to_seek_urgent_care`: tanda bahaya kapan harus langsung ke dokter/IGD
-  - `consultation_recommended` (`bool`) & `recommended_professionals` (daftar dokter aktif untuk booking lanjutan)
-  - `safe_activity_alternatives` (selalu `[]` saat `urgency_level="urgent"`)
-
----
-
-## 6. Format Respons Error Seragam
-
-Seluruh kesalahan dari AmbatuFit Core API menggunakan amplop JSON standar beserta header `X-Request-ID`:
+Seluruh respons galat mengikuti struktur seragam berikut:
 
 ```json
 {
   "error": {
     "code": "UNAUTHORIZED",
-    "message": "Header X-API-Key diperlukan untuk akses layanan partner.",
-    "request_id": "req-9f8e7d6c5b4a"
+    "message": "API Key partner tidak valid atau tidak memiliki akses.",
+    "request_id": "req-a1b2c3d4e5f6"
   }
 }
 ```
 
+| HTTP | Kode | Makna |
+|---:|---|---|
+| `400` | `BAD_REQUEST` | Permintaan tidak dapat diproses (mis. slot sudah dipesan). |
+| `401` | `UNAUTHORIZED` | Token JWT tidak valid/kedaluwarsa atau `X-API-Key` salah/dicabut. |
+| `403` | `FORBIDDEN` | Peran tidak mencukupi (mis. endpoint khusus `professional` tanpa *consent*). |
+| `404` | `NOT_FOUND` | Resource tidak ditemukan. |
+| `422` | `VALIDATION_ERROR` | Format payload atau parameter query tidak valid. |
+| `429` | `RATE_LIMITED` | Melebihi kuota rate limit Nginx (`Retry-After: 5`). |
+| `503` | `SERVICE_UNAVAILABLE` | Layanan hulu/eksternal sementara tidak tersedia. |
+
 ---
 
-## 7. Prosedur Publikasi STB & Cloudflare Tunnel (Port 80 + aaPanel Port 1122)
+## 3. Partner API (Akses Mitra dengan `X-API-Key` Tanpa Login)
 
-Sesuai konfigurasi Cloudflare Zero Trust Tunnel pada host STB:
-- `ambatufit.stei.fun` (root) → `https://localhost:1122` (aaPanel)
-- `ambatufit.stei.fun/api/*` → `http://localhost:80` (AmbatuFit STB Gateway)
-- `katalogku-zikra.stei.fun` → `http://localhost:8080`
+| Method | Endpoint | Fungsi |
+|---|---|---|
+| `GET` | `/api/v1/partner/nutrition-plan` | Mengambil Nutrition/Personalized Plan aktif (`targets`, `safety_level`, `allergies`, & daftar ahli gizi). |
+| `GET` | `/api/v1/partner/professionals` | Daftar tenaga profesional aktif (`?specialty=doctor\|dietitian`). Tersedia 4 Dokter & 2 Ahli Gizi. |
+| `GET` | `/api/v1/partner/professionals/{id}/slots` | Daftar slot jadwal konsultasi 7 hari ke depan (168 slot tersedia). |
+| `POST` | `/api/v1/partner/bookings` | Membuat booking konsultasi atas nama pengguna mitra (`external_user_ref`). |
+| `GET` | `/api/v1/partner/bookings` | Riwayat booking konsultasi milik mitra (`?external_user_ref=...`). |
+| `GET` | `/api/v1/partner/recommendations/physical-activity` | Rekomendasi aktivitas fisik dengan *safety gate* otomatis bila ada cedera. |
+| `POST` | `/api/v1/partner/injury-check` | Triase awal keluhan/cedera olahraga & rekomendasi dokter terkait. |
 
-Langkah deployment di perangkat STB:
-1. Pastikan port `80` pada host STB tidak dipakai web server lain (mis. Nginx/Apache bawaan aaPanel):
-   ```bash
-   sudo ss -tlnp | grep :80
-   ```
-   *(Jika port `80` sedang terpakai aaPanel dan tidak ingin dimatikan, setel `GATEWAY_PORT` di `backend/.env` dan samakan port service di dashboard Cloudflare Tunnel.)*
-2. Masuk ke perangkat STB (`cd backend`) dan salin `.env.example` ke `.env`.
-3. Setel `APP_ENV=production`, `GATEWAY_PORT=80`, `CORS_ORIGINS=https://ambatufit.stei.fun,...`, `JWT_SECRET` acak minimal 32 karakter, dan `PARTNER_API_KEYS` produksi.
-4. Jalankan stack Docker STB:
-   - Jika `cloudflared` **sudah berjalan di host STB** (melayani aaPanel `:1122` dan API `:80`):
-     ```bash
-     docker compose up -d --build
-     ```
-   - Jika memakai container `tunnel` di Docker Compose:
-     ```bash
-     docker compose --profile tunnel up -d --build
-     ```
-5. Seed akun & daftar tenaga profesional (termasuk dokter olahraga dan ahli gizi) di container jika DB baru dibuat:
-   ```bash
-   docker compose exec core-service python scripts/seed_demo.py
-   ```
-6. Verifikasi dari jaringan luar bahwa endpoint berikut mengembalikan `HTTP 200 OK` (bukan halaman aaPanel):
-   - `https://ambatufit.stei.fun/api/health`
-   - `https://ambatufit.stei.fun/api/v1/health`
-   - `https://ambatufit.stei.fun/api/docs`
-   - `https://ambatufit.stei.fun/api/openapi.json`
-   - `https://ambatufit.stei.fun/api/v1/system/capabilities`
+### Contoh 1 — Ambil Nutrition Plan Aktif (Tanpa Login)
+```bash
+curl -sS "https://ambatufit.stei.fun/api/v1/partner/nutrition-plan" \
+  -H "X-API-Key: <PARTNER_API_KEY>"
+```
+```json
+{
+  "plan_id": "plan-demo-active-001",
+  "user_ref": "u-demo-001",
+  "version": 1,
+  "status": "active",
+  "goal": "balanced_nutrition",
+  "safety_level": "review_recommended",
+  "safety_notes": [
+    "Disarankan berdiskusi dengan Ahli Gizi untuk penyesuaian target makronutrisi dan alergi kacang tanah."
+  ],
+  "targets": {
+    "calories_kcal": 2250,
+    "protein_g": 115,
+    "carbs_g": 270,
+    "fat_g": 65,
+    "max_sugar_g": 30,
+    "max_sodium_mg": 2000
+  },
+  "allergies": ["kacang tanah"],
+  "recommended_professionals": [
+    {
+      "id": "pro-diet-001",
+      "display_name": "Siti Aminah, S.Gz, RD (Ahli Gizi Kebugaran)",
+      "specialty": "dietitian",
+      "is_active": true
+    }
+  ]
+}
+```
 
-> **Tips Troubleshooting Cloudflare Path Regex:** Jika permintaan ke `https://ambatufit.stei.fun/api/health` masih masuk ke aaPanel (`:1122`), periksa kolom *Path* pada aturan Order 2 di Cloudflare Tunnel. Pada Cloudflare Zero Trust, URL `https://ambatufit.stei.fun/api/...` mencocokkan path tanpa leading slash atau regex `^/api(/.*)?$` / `api/.*` — pastikan format regex di Cloudflare sesuai agar seluruh `/api/*` diteruskan ke `http://localhost:80`.
+### Contoh 2 — Ambil Daftar Dokter & Buat Booking Partner
+```bash
+curl -sS "https://ambatufit.stei.fun/api/v1/partner/professionals?specialty=doctor" \
+  -H "X-API-Key: <PARTNER_API_KEY>"
+```
+```json
+{
+  "items": [
+    {
+      "id": "pro-doc-001",
+      "display_name": "dr. Budi Santoso, Sp.KO (Spesialis Kedokteran Olahraga)",
+      "specialty": "doctor",
+      "is_active": true
+    }
+  ],
+  "total": 4
+}
+```
+```bash
+curl -sS -X POST "https://ambatufit.stei.fun/api/v1/partner/bookings" \
+  -H "X-API-Key: <PARTNER_API_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "external_user_ref": "partner-user-01",
+    "professional_id": "pro-doc-001",
+    "slot_id": "slot-pro-doc-001-d1-h09"
+  }'
+```
+
+### Contoh 3 — Injury Check (Untuk AmbatuMove)
+```bash
+curl -sS -X POST "https://ambatufit.stei.fun/api/v1/partner/injury-check" \
+  -H "X-API-Key: <PARTNER_API_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "complaint": "Nyeri lutut kanan setelah lari",
+    "body_part": "lutut",
+    "pain_scale": 6,
+    "duration_days": 2,
+    "symptoms": ["bengkak ringan"]
+  }'
+```
+
+---
+
+## 4. Core API (Aplikasi Mobile & Pengguna)
+
+| Kategori | Method & Endpoint | Deskripsi |
+|---|---|---|
+| **Auth** | `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` | Registrasi, login JWT, cek sesi aktif, dan pencabutan token (*revocation*). |
+| **Profil** | `GET /api/v1/profile`, `PUT /api/v1/profile` | Profil kesehatan personal (usia, IMT, kota, alergi, jadwal sibuk/tidur, preferensi). |
+| **Cek Gejala** | `GET /api/v1/assessments/evidences`, `POST /api/v1/assessments`, `GET /api/v1/assessments` | Penilaian gejala awal + *deterministic red-flag safety gate* & riwayat asesmen. |
+| **Rencana Personal** | `GET /api/v1/plans`, `POST /api/v1/plans/draft`, `POST /api/v1/plans/{id}/activate`, `POST /api/v1/plans/{id}/revise` | Rencana kesehatan personal berbasis profil, Gemini, produk bergizi Indonesia AmbatuNourish, & peta gym AmbatuMove. |
+| **Perkembangan** | `GET /api/v1/monitoring/entries`, `POST /api/v1/monitoring/entries`, `GET /api/v1/progress/summary` | Catatan harian *closed-loop*, streak mingguan, hidrasi, & tidur. |
+| **Obat OTC & Barcode** | `GET /api/v1/medications`, `GET /api/v1/medications/barcode-lookup?code=...` | Katalog obat bebas/bebas terbatas terkurasi & lookup barcode EAN-13 / NIE BPOM. |
+| **Asisten Chat** | `POST /api/v1/conversations`, `POST /api/v1/conversations/{id}/messages` | Tanya Asisten Kesehatan dengan *guardrail* topik & *safety gate*. |
+| **Konsultasi & Consent** | `GET /api/v1/professionals`, `POST /api/v1/bookings`, `POST /api/v1/consents/assessment-sharing`, `GET /api/v1/professional/bookings/{id}/shared-assessment` | Booking dokter/ahli gizi & berbagi ringkasan asesmen berbasis *consent* aktif. |
+
+---
+
+## 5. Integration API (ACL ke AmbatuNourish & AmbatuMove)
+
+Berjalan di container terpisah `integration-service` (`port 8200`, diekspos lewat Nginx pada `/api/integration/v1/*`) dengan timeout ketat dan *last-known-good cache* (TTL 15 menit):
+
+| Method | Endpoint | Auth | Sumber Hulu |
+|---|---|---|---|
+| `GET` | `/api/integration/v1/status` | Bearer JWT / `X-Service-Token` | Status live AmbatuNourish & AmbatuMove |
+| `GET` | `/api/integration/v1/nutrition/foods?query=susu` | Bearer JWT / `X-Service-Token` | AmbatuNourish (`stb.stei.fun`) |
+| `GET` | `/api/integration/v1/fitness/gyms?city=Bandung` | Bearer JWT / `X-Service-Token` | AmbatuMove (`nizdri.stei.fun`) |
+
+---
+
+## 6. Akun Demo Terdaftar (Untuk Uji Penguji & Mitra)
+
+| Peran | Email | Kata Sandi |
+|---|---|---|
+| **Pengguna (Pasien)** | `pengguna.demo@ambatufit.local` | `DemoPass123!` |
+| **Dokter (Sp.KO)** | `dr.budi.santoso@ambatufit.local` | `DoctorPass123!` |
+| **Ahli Gizi (RD)** | `siti.aminah.sgz@ambatufit.local` | `DietitianPass123!` |

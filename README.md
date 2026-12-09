@@ -21,9 +21,11 @@ SQLite Persistent Volume (/data/ambatufit.db)
 
 ### 2. Batas Sumber Daya STB (`backend/docker-compose.yml`)
 - `core-service`: `mem_limit: 256m`, `cpus: 0.50`, `restart: unless-stopped`, `healthcheck` ke `/health`.
+- `integration-service`: `mem_limit: 96m`, `cpus: 0.20`, `restart: unless-stopped`, `healthcheck` ke `/health` (diekspos lewat Nginx di `/api/integration/v1/*`, dapat juga dijalankan terpisah di luar STB).
 - `gateway` (`nginx:1.28-alpine`): `mem_limit: 64m`, `cpus: 0.15`, `restart: unless-stopped`.
 - `tunnel` (`cloudflared`, opsional `--profile tunnel`): `mem_limit: 96m`, `cpus: 0.15`, `restart: unless-stopped`.
-- **Alasan Off-STB untuk Layanan Integrasi**: `backend/integration/server.py` (port `8200`) dan layanan AI tidak di-deploy di STB karena keterbatasan RAM/CPU STB (`256MB / 0.5 CPU`) serta aturan tugas agar layanan integrasi berjalan terpisah (di laptop/VM/server off-STB).
+- `tunnel-origin` (`nginx:1.28-alpine`, `compose.tunnel-origin.yml`): `mem_limit: 32m`, `cpus: 0.10`, `restart: unless-stopped`.
+- **Dokumentasi API Lengkap & Contoh JSON:** lihat [backend/API.md](backend/API.md) atau Swagger UI di `https://ambatufit.stei.fun/api/docs`.
 
 ### 3. Bounded Context & Integrasi Lintas Kelompok (≥2 Mitra)
 - **Bounded Context Internal** (`backend/app/contexts/`):
@@ -60,7 +62,8 @@ Endpoint khusus integrasi lintas kelompok yang diautentikasi menggunakan header 
 
 | Method | Endpoint | Deskripsi | Query / Request Body | Response (`200` / `201`) |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/partner/professionals` | Mengambil daftar tenaga profesional aktif (`doctor` / `dietitian`). | Query opsional: `specialty=doctor\|dietitian` | `PaginatedResponse[ProfessionalDTO]` (`items`, `total`) |
+| `GET` | `/api/v1/partner/nutrition-plan` | Mengambil Nutrition/Personalized Plan aktif, target gizi, alergi, `safety_level`, dan rekomendasi ahli gizi (tanpa login user). | Query opsional: `email`, `user_id` | `200 OK`: `plan_id`, `status`, `safety_level`, `targets`, `allergies`, `recommended_professionals` |
+| `GET` | `/api/v1/partner/professionals` | Mengambil daftar tenaga profesional aktif (`doctor` / `dietitian`, 4 dokter & 2 ahli gizi). | Query opsional: `specialty=doctor\|dietitian` | `PaginatedResponse[ProfessionalDTO]` (`items`, `total`) |
 | `GET` | `/api/v1/partner/professionals/{id}/slots` | Mengambil daftar slot jadwal konsultasi milik profesional tertentu. | Path param: `id` (ID profesional) | `PaginatedResponse[SlotDTO]` (`items`, `total`) |
 | `POST` | `/api/v1/partner/bookings` | Membuat pemesanan konsultasi atas nama pengguna dari aplikasi partner. | JSON: `{"external_user_ref": "...", "professional_id": "...", "slot_id": "..."}` | `201 Created`: `PartnerBookingResponse` (`id`, `external_user_ref`, `professional_id`, `slot_id`, `status`, `created_at`, `professional_name`, `starts_at`, `ends_at`) |
 | `GET` | `/api/v1/partner/bookings` | Melihat riwayat booking konsultasi milik partner yang sedang diautentikasi. | Query opsional: `external_user_ref` | `PaginatedResponse[PartnerBookingResponse]` (`items`, `total`) |

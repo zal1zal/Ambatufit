@@ -37,31 +37,41 @@ async def lifespan(_app: FastAPI):
 
 
 API_DESCRIPTION = """
-API backend untuk **AmbatuFit** (penilaian awal gejala berbasis AI & *red-flag screening*, rencana kesehatan personal berbasis profil/kesibukan & BMR-TDEE, pemantauan perkembangan harian *closed-loop*, informasi keamanan obat OTC & cek barcode/NIE BPOM, konsultasi profesional berbasis *consent*, serta integrasi dua arah lintas aplikasi mitra).
+API backend untuk **AmbatuFit** (penilaian awal gejala berbasis AI & *red-flag safety gate*, rencana kesehatan personal berbasis profil/BMR-TDEE, pemantauan perkembangan harian *closed-loop*, informasi keamanan obat OTC & cek barcode/NIE BPOM, konsultasi profesional berbasis *consent*, serta integrasi dua arah lintas kelompok mitra).
 
 ### Cara Mencoba di Halaman Ini
 
-1. Jalankan `POST /api/v1/auth/register` atau `POST /api/v1/auth/login` lalu salin nilai `access_token` dari respons.
-2. Klik tombol **Authorize** di kanan atas, tempel token pada `HTTPBearer` (untuk endpoint pengguna/profesional) atau masukkan API key pada `APIKeyHeader` (`X-API-Key`, untuk endpoint `/api/v1/partner/*`), lalu klik **Authorize**.
+1. **Untuk Mitra (`X-API-Key` tanpa login):** Klik tombol **Authorize** di kanan atas, masukkan API key kelompok Anda pada `APIKeyHeader` (`X-API-Key`), lalu klik **Authorize**. Seluruh endpoint `/api/v1/partner/*` maupun `/api/v1/plans` langsung bisa dicoba tanpa perlu login user.
+2. **Untuk Aplikasi Pengguna / Profesional (`HTTPBearer`):** Jalankan `POST /api/v1/auth/register` atau `POST /api/v1/auth/login`, salin nilai `access_token`, lalu tempel pada `HTTPBearer` di tombol **Authorize**.
 3. Semua endpoint yang sesuai peran sekarang bisa langsung dicoba lewat tombol **Try it out**.
 
 ### Ringkasan Akses & Integrasi
 
-- **Autentikasi Mandiri & Profil Personal**: Daftar, masuk, serta pengelolaan data personal (usia, tinggi/berat & IMT, alergi, kota, jam sibuk, waktu olahraga, jam tidur, dan catatan personal) berjalan langsung di Core API AmbatuFit (`Authorization: Bearer <access_token>`).
-- **AmbatuNourish (`https://stb.stei.fun/api/v1` — Terhubung Live)**: Layanan integrasi AmbatuFit (`/integration/v1/nutrition/foods`) melakukan autentikasi akun integrasi server-to-server (`POST /auth/login` → cache `Bearer <token>`) untuk menarik katalog produk & fakta gizi per 100g (`GET /products` + fallback *discovery* Open Food Facts) guna menyusun rencana makan personal & peringatan alergi — tanpa mengekspos kredensial mitra ke sisi mobile dan tanpa mengirim data keluhan medis ke mitra. Sebaliknya, AmbatuNourish juga dapat menautkan akun pengguna ke AmbatuFit untuk menarik target gizi, memantau konsumsi, dan menawarkan booking ahli gizi.
-- **AmbatuMove (`https://nizdri.stei.fun/api/v1` — Terhubung Live)**: Layanan integrasi (`/integration/v1/fitness/gyms`) menarik direktori & koordinat lokasi gym (`GET /gyms` berbasis kota maupun GPS `latitude`/`longitude`/`radius_km` terdekat) untuk peta fasilitas kebugaran dan jadwal olahraga aman (otomatis ditunda bila *safety gate* mendeteksi cedera/tanda bahaya).
-- **Partner API AmbatuFit (`/api/v1/partner/*`)**: Menyediakan direktori dokter & ahli gizi, slot jadwal, pemesanan konsultasi atas nama pengguna mitra, rekomendasi aktivitas fisik ber-*safety gate*, serta *injury check* menggunakan header `X-API-Key`.
-- **Konsultasi & Ringkasan Pra-Konsultasi**: Slot & reservasi mendukung jadwal eksternal (Cal.com) dengan fallback internal, sedangkan `GET /api/v1/professional/bookings/{id}/shared-assessment` tetap dikelola internal dan hanya dapat dibuka profesional dengan *consent* aktif.
-- **AI Ringan Ramah STB, Obat OTC & Barcode**: Tanya Asisten (dengan pembatas topik ketat), Cek Gejala, Rencana Personal, Pencocokan Obat OTC (`obat_bebas` & `obat_bebas_terbatas`), serta `GET /api/v1/medications/barcode-lookup` (OpenFacts + GS1 + NIE BPOM) diproses melewati *deterministic safety gate* lebih dulu dengan cache SQLite yang hemat resource STB.
-- **Format Error Standar**: `{ "error": { "code": "<KODE_ERROR>", "message": "<pesan>", "request_id": "req-..." } }`.
+- **Autentikasi Mandiri & Privat:** Daftar dan masuk berjalan langsung di Core API AmbatuFit (`Authorization: Bearer <access_token>` dengan RBAC `user`/`professional` & *token revocation*). Kelompok mitra (**AmbatuNourish** & **AmbatuMove**) dapat mengakses API langsung melalui header `X-API-Key` tanpa login user (opsional header `X-Partner-User-Email`).
+- **Partner API AmbatuFit (`/api/v1/partner/*`):** Menyediakan `GET /partner/nutrition-plan`, direktori 6 tenaga profesional aktif (4 Dokter & 2 Ahli Gizi), 168 slot jadwal 7 hari ke depan, pemesanan konsultasi, rekomendasi aktivitas fisik ber-*safety gate*, serta *injury check*.
+- **Integrasi Mitra Live (`/api/integration/v1/*`):** Layanan integrasi (ACL + *last-known-good cache* 15 menit) terhubung live ke **AmbatuNourish** (`https://stb.stei.fun/api/v1`) dengan filter produk bergizi Indonesia & alergi, serta **AmbatuMove** (`https://nizdri.stei.fun/api/v1`) untuk direktori & peta lokasi gym berbasis kota/GPS.
+- **Format Error Standar:** `{ "error": { "code": "<KODE_ERROR>", "message": "<pesan>", "request_id": "req-..." } }` (`401` auth/key salah, `403` RBAC, `429` rate limit Nginx).
+
+[Panduan Ringkas & Contoh JSON (backend/API.md)](https://github.com/zal1zal/ambatufit/blob/main/backend/API.md)
 """.strip()
 
+SWAGGER_UI_PARAMS = {
+    "filter": True,
+    "persistAuthorization": True,
+    "displayRequestDuration": True,
+}
+
 app = FastAPI(
-    title="AmbatuFit STB Microservice",
+    title="AmbatuFit API",
     description=API_DESCRIPTION,
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    servers=[
+        {"url": "https://ambatufit.stei.fun", "description": "Production STB (HTTPS)"},
+        {"url": "http://127.0.0.1:8000", "description": "Local Development"},
+    ],
+    swagger_ui_parameters=SWAGGER_UI_PARAMS,
     lifespan=lifespan,
 )
 
@@ -161,6 +171,7 @@ def api_prefixed_swagger_ui():
     return get_swagger_ui_html(
         openapi_url="/api/openapi.json",
         title=f"{app.title} - Swagger UI",
+        swagger_ui_parameters=SWAGGER_UI_PARAMS,
     )
 
 
