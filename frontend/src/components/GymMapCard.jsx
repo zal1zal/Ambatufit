@@ -1,3 +1,4 @@
+import * as ExpoLocation from 'expo-location';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Image, Linking, Pressable, Text, View } from 'react-native';
 import Svg, { Line, Rect } from 'react-native-svg';
@@ -83,7 +84,40 @@ export function haversineKm(lat1, lng1, lat2, lng2) {
   return Math.round(2 * R * Math.asin(Math.sqrt(a)) * 10) / 10;
 }
 
-export function getCurrentUserLocation() {
+export async function getCurrentUserLocation() {
+  if (
+    ExpoLocation &&
+    typeof ExpoLocation.requestForegroundPermissionsAsync === 'function' &&
+    typeof ExpoLocation.getCurrentPositionAsync === 'function'
+  ) {
+    const { status } = await ExpoLocation.requestForegroundPermissionsAsync();
+    if (status !== 'granted') {
+      throw new Error(
+        'Izin lokasi ditolak. Aktifkan izin lokasi di pengaturan HP atau masukkan nama kota secara manual.',
+      );
+    }
+
+    let pos = null;
+    try {
+      pos = await ExpoLocation.getCurrentPositionAsync({
+        accuracy: ExpoLocation.Accuracy?.Balanced ?? 3,
+      });
+    } catch {
+      if (typeof ExpoLocation.getLastKnownPositionAsync === 'function') {
+        pos = await ExpoLocation.getLastKnownPositionAsync();
+      }
+    }
+
+    const lat = pos?.coords?.latitude;
+    const lng = pos?.coords?.longitude;
+    if (typeof lat === 'number' && typeof lng === 'number') {
+      return { latitude: lat, longitude: lng };
+    }
+    throw new Error(
+      'Koordinat GPS belum terbaca. Pastikan GPS HP aktif atau masukkan nama kota secara manual.',
+    );
+  }
+
   return new Promise((resolve, reject) => {
     const geo = globalThis?.navigator?.geolocation;
     if (!geo || typeof geo.getCurrentPosition !== 'function') {

@@ -25,6 +25,12 @@
         }
       ],
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Izinkan AmbatuFit mengakses lokasi GPS untuk menemukan fasilitas gym terdekat dari posisi Anda."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "imageWidth": 390,

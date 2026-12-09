@@ -1,30 +1,28 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { tokens } from '../theme/tokens';
 import { fontFamilies } from '../theme/fonts';
 import { PrimaryButton } from './PrimaryButton';
 import { SecondaryButton } from './SecondaryButton';
 
-let ExpoCameraView = null;
-let useExpoCameraPermissions = null;
-try {
-  const expoCam = require('expo-camera');
-  ExpoCameraView = expoCam?.CameraView || null;
-  useExpoCameraPermissions = expoCam?.useCameraPermissions || null;
-} catch {
-  ExpoCameraView = null;
-  useExpoCameraPermissions = null;
-}
-
 export function CameraBarcodeScanner({ onScanned }) {
   const [scanned, setScanned] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
-  const permHookRes =
-    typeof useExpoCameraPermissions === 'function' ? useExpoCameraPermissions() : null;
-  const permission = permHookRes?.[0] || null;
-  const requestPermission = permHookRes?.[1] || null;
+  const autoRequestedRef = useRef(false);
+  const [permission, requestPermission] = useCameraPermissions();
 
-  if (!ExpoCameraView || !useExpoCameraPermissions || Platform.OS === 'web') {
+  useEffect(() => {
+    if (Platform.OS === 'web' || !permission || permission.granted || autoRequestedRef.current) {
+      return;
+    }
+    if (permission.canAskAgain !== false && typeof requestPermission === 'function') {
+      autoRequestedRef.current = true;
+      requestPermission().catch(() => {});
+    }
+  }, [permission, requestPermission]);
+
+  if (!CameraView || Platform.OS === 'web') {
     return (
       <View
         style={{
@@ -95,8 +93,18 @@ export function CameraBarcodeScanner({ onScanned }) {
           obat.
         </Text>
         <PrimaryButton
-          title="Buka Izin Kamera"
-          onPress={() => requestPermission && requestPermission()}
+          title={
+            permission.canAskAgain === false
+              ? 'Buka Pengaturan Izin Kamera'
+              : 'Izinkan Akses Kamera'
+          }
+          onPress={() => {
+            if (permission.canAskAgain === false) {
+              Linking.openSettings?.().catch(() => {});
+            } else if (typeof requestPermission === 'function') {
+              requestPermission().catch(() => {});
+            }
+          }}
         />
       </View>
     );
@@ -115,7 +123,7 @@ export function CameraBarcodeScanner({ onScanned }) {
           position: 'relative',
         }}
       >
-        <ExpoCameraView
+        <CameraView
           style={{ flex: 1 }}
           facing="back"
           enableTorch={torchOn}

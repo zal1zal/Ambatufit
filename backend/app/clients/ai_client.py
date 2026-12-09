@@ -544,8 +544,33 @@ class AIClient:
             except Exception:
                 pass
 
-        from ai.inference import inference_engine
-        from ai.nlp_rag import extract_evidences_from_text
+        try:
+            from ai.inference import inference_engine
+            from ai.nlp_rag import extract_evidences_from_text
+        except ImportError:
+            extracted = {
+                "evidence_entries": [],
+                "matched_labels": [],
+                "unmatched_text": (text or "").strip(),
+            }
+            if self._gemini_ready() and (text or "").strip():
+                ml_info = await self.predict_symptoms(
+                    age_years=age_years,
+                    sex_for_model=sex_for_model,
+                    evidence_entries=[],
+                    notes=text,
+                    profile=profile,
+                )
+                if ml_info.status == "completed" and getattr(ml_info, "_narrative", None):
+                    return {**extracted, "preview_analysis": ml_info._narrative}
+            return {
+                **extracted,
+                "preview_analysis": {
+                    "status": "unavailable",
+                    "general_information": [],
+                    "follow_up_actions": [],
+                },
+            }
 
         extracted = extract_evidences_from_text(text, ensure_non_empty=ensure_non_empty)
         entries = [
@@ -646,7 +671,22 @@ class AIClient:
             except Exception:
                 pass
 
-        from ai.nlp_rag import answer_personalized_rag_query
+        try:
+            from ai.nlp_rag import answer_personalized_rag_query
+        except ImportError:
+            return {
+                "answer": (
+                    "Asisten kesehatan sedang beroperasi dalam mode ringan di server STB. "
+                    "Silakan periksa profil kesehatan Anda atau ulangi pertanyaan beberapa saat lagi."
+                ),
+                "action_points": [
+                    "Catat keluhan dan kebiasaan harian Anda di tab Perkembangan.",
+                    "Konsultasikan keluhan yang menetap atau memburuk dengan dokter/ahli gizi.",
+                ],
+                "safety_level": safety_level,
+                "citations": [],
+                "generation_mode": "stb_fallback",
+            }
 
         return answer_personalized_rag_query(
             query=query,
@@ -763,7 +803,23 @@ class AIClient:
             except Exception:
                 pass
 
-        from ai.llm_provider import orchestrator
+        try:
+            from ai.llm_provider import orchestrator
+        except ImportError:
+            return {
+                "reply": (
+                    "Maaf, layanan asisten AI sedang sibuk atau belum terjangkau sementara waktu. "
+                    "Silakan coba kirim ulang pertanyaan Anda beberapa saat lagi. "
+                    "Jika keluhan terasa berat atau darurat, segera hubungi fasilitas kesehatan terdekat."
+                ),
+                "intent": "fallback",
+                "active_topic": active_topic or "Asisten Kesehatan",
+                "summary": summary or (message or "")[:120],
+                "citations": [],
+                "safety_alert": False,
+                "generation_mode": "stb_fallback",
+                "llm_provider": "fallback",
+            }
 
         return orchestrator.handle_chat_turn(
             message=message,
@@ -788,9 +844,12 @@ class AIClient:
                         return res.json()
             except Exception:
                 pass
-        from ai.rag.retriever import HybridRAGRetriever
+        try:
+            from ai.rag.retriever import HybridRAGRetriever
 
-        return HybridRAGRetriever().search_diseases(query, limit=limit, offset=offset)
+            return HybridRAGRetriever().search_diseases(query, limit=limit, offset=offset)
+        except ImportError:
+            return {"items": [], "total": 0}
 
     async def get_disease(self, disease_id: str) -> Optional[Dict[str, Any]]:
         base = self._service_base()
@@ -807,9 +866,12 @@ class AIClient:
                         return None
             except Exception:
                 pass
-        from ai.rag.store import RAGStore
+        try:
+            from ai.rag.store import RAGStore
 
-        return RAGStore().get_disease(disease_id)
+            return RAGStore().get_disease(disease_id)
+        except ImportError:
+            return None
 
     async def search_knowledge_medications(
         self, query: str, limit: int = 10, offset: int = 0
@@ -827,9 +889,12 @@ class AIClient:
                         return res.json()
             except Exception:
                 pass
-        from ai.rag.retriever import HybridRAGRetriever
+        try:
+            from ai.rag.retriever import HybridRAGRetriever
 
-        return HybridRAGRetriever().search_medication_products(query, limit=limit, offset=offset)
+            return HybridRAGRetriever().search_medication_products(query, limit=limit, offset=offset)
+        except ImportError:
+            return {"items": [], "total": 0}
 
     async def get_knowledge_medication(self, product_id: str) -> Optional[Dict[str, Any]]:
         base = self._service_base()
@@ -846,9 +911,12 @@ class AIClient:
                         return None
             except Exception:
                 pass
-        from ai.rag.store import RAGStore
+        try:
+            from ai.rag.store import RAGStore
 
-        return RAGStore().get_medication_product(product_id)
+            return RAGStore().get_medication_product(product_id)
+        except ImportError:
+            return None
 
     async def get_rag_stats(self) -> Dict[str, Any]:
         base = self._service_base()
@@ -863,10 +931,17 @@ class AIClient:
                         return res.json()
             except Exception:
                 pass
-        from ai.llm_provider import get_public_llm_status
-        from ai.rag.store import RAGStore
+        try:
+            from ai.llm_provider import get_public_llm_status
+            from ai.rag.store import RAGStore
 
-        return {**RAGStore().get_stats(), "llm": get_public_llm_status()}
+            return {**RAGStore().get_stats(), "llm": get_public_llm_status()}
+        except ImportError:
+            return {
+                "status": "stb_lightweight",
+                "chunks": 0,
+                "llm": {"provider": "gemini" if self._gemini_ready() else "none"},
+            }
 
     async def generate_personalized_plan_enrichment(
         self,
@@ -1154,12 +1229,15 @@ class AIClient:
         categories: Optional[List[str]] = None,
         top_k: int = 3,
     ) -> List[Dict[str, Any]]:
-        from ai.rag.retriever import HybridRAGRetriever
+        try:
+            from ai.rag.retriever import HybridRAGRetriever
 
-        res = HybridRAGRetriever().retrieve_evidence_chunks(
-            query, categories=categories, top_k=top_k
-        )
-        return res.get("chunks") or []
+            res = HybridRAGRetriever().retrieve_evidence_chunks(
+                query, categories=categories, top_k=top_k
+            )
+            return res.get("chunks") or []
+        except ImportError:
+            return []
 
 
 ai_client = AIClient()

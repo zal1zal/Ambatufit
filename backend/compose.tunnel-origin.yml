@@ -2,6 +2,8 @@ services:
   tunnel-origin:
     image: nginx:1.28-alpine
     restart: unless-stopped
+    mem_limit: 32m
+    cpus: 0.10
     network_mode: "service:tunnel"
     depends_on:
       - tunnel
