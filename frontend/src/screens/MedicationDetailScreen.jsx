@@ -1,12 +1,14 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import { t } from '../theme/copy';
 import {
   AccordionSection,
   Card,
+  DosageFormVisual,
   InfoList,
+  MedicationCategoryMark,
   MedicationSourceAttribution,
   SafetyNotice,
   StatusBadge,
@@ -53,8 +55,16 @@ export function MedicationDetailScreen({ navigation, route }) {
           }
         />
         <Card>
-          <StatusBadge label={humanizeRegistrationStatus(med.registration_status)} variant="info" />
-          <Text style={styles.cardTitle}>{med.product_name}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <DosageFormVisual dosageForm={med.dosage_form} name={med.product_name} size={60} />
+            <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <MedicationCategoryMark registrationNumber={med.registration_number} size={15} />
+                <StatusBadge label={humanizeRegistrationStatus(med.registration_status)} variant="info" />
+              </View>
+              <Text style={[styles.cardTitle, { marginTop: 0 }]}>{med.product_name}</Text>
+            </View>
+          </View>
           <InfoList
             items={[
               med.generic_name ? { label: 'Nama generik', value: med.generic_name } : null,
@@ -112,12 +122,20 @@ export function MedicationDetailScreen({ navigation, route }) {
         <>
           <SafetyNotice level="review_recommended" message={med.disclaimer || t('medication.disclaimer')} />
           <Card>
-            <StatusBadge
-              label={med.category === 'obat_bebas_terbatas' ? 'Obat Bebas Terbatas' : 'Obat Bebas'}
-              variant="info"
-            />
-            <Text style={styles.cardTitle}>{med.display_name}</Text>
-            <Text style={styles.body}>{med.active_ingredient}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <DosageFormVisual dosageForm={med.dosage_form} name={med.display_name} size={60} />
+              <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <MedicationCategoryMark category={med.category} size={15} />
+                  <StatusBadge
+                    label={med.category === 'obat_bebas_terbatas' ? 'Obat Bebas Terbatas' : 'Obat Bebas'}
+                    variant="info"
+                  />
+                </View>
+                <Text style={[styles.cardTitle, { marginTop: 0 }]}>{med.display_name}</Text>
+                <Text style={[styles.body, { marginTop: 0 }]}>{med.active_ingredient}</Text>
+              </View>
+            </View>
           </Card>
           {(med.warnings || []).length > 0 ? (
             <AccordionSection title="Peringatan Penggunaan" defaultOpen>

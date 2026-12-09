@@ -5,6 +5,7 @@ import { ROUTES } from '../navigation/routeNames';
 import {
   AccordionSection,
   Card,
+  OrganSystemVisual,
   SafetyNotice,
   StatusBadge,
   uiStyles as styles,
@@ -29,14 +30,19 @@ export function DiseaseDetailScreen({ navigation, route }) {
       {d && (
         <>
           <Card compact>
-            <StatusBadge
-              label={d.icd_code ? `ICD-10 ${d.icd_code}` : 'Referensi'}
-              variant="info"
-            />
-            <Text style={[styles.cardTitle, { marginTop: 0 }]}>{d.indonesian_name || d.canonical_name}</Text>
-            {d.english_name ? (
-              <Text style={[styles.bodySmall, { marginTop: 0 }]}>{d.english_name}</Text>
-            ) : null}
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+              <OrganSystemVisual icdCode={d.icd_code} size={50} />
+              <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                <StatusBadge
+                  label={d.icd_code ? `ICD-10 ${d.icd_code}` : 'Referensi'}
+                  variant="info"
+                />
+                <Text style={[styles.cardTitle, { marginTop: 0 }]}>{d.indonesian_name || d.canonical_name}</Text>
+                {d.english_name ? (
+                  <Text style={[styles.bodySmall, { marginTop: 0 }]}>{d.english_name}</Text>
+                ) : null}
+              </View>
+            </View>
             {(d.synonyms || []).length > 0 && (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
                 {d.synonyms.slice(0, 4).map((syn, idx) => (

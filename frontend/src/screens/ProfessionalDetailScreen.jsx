@@ -4,7 +4,13 @@ import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import { tokens } from '../theme/tokens';
 import { fontFamilies } from '../theme/fonts';
-import { PrimaryButton, formatSlotDateParts } from '../components/UI';
+import {
+  Card,
+  PrimaryButton,
+  ProfessionalAvatar,
+  formatSlotDateParts,
+  uiStyles as styles,
+} from '../components/UI';
 import { humanizeSpecialty, records, useRemote, DataState, Page } from './screenHelpers';
 
 export function ProfessionalDetailScreen({ navigation, route }) {
@@ -26,12 +32,20 @@ export function ProfessionalDetailScreen({ navigation, route }) {
       navigation={navigation}
       route={route}
       title="Detail Konsultasi"
-      subtitle={
-        professionalName
-          ? `${professionalName}${professionalSpecialty ? ` · ${humanizeSpecialty(professionalSpecialty)}` : ''}`
-          : undefined
-      }
     >
+      {professionalName ? (
+        <Card compact>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <ProfessionalAvatar specialty={professionalSpecialty} size={52} />
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text style={[styles.cardTitle, { marginTop: 0 }]}>{professionalName}</Text>
+              <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                {professionalSpecialty ? humanizeSpecialty(professionalSpecialty) : 'Tenaga Kesehatan'}
+              </Text>
+            </View>
+          </View>
+        </Card>
+      ) : null}
       <DataState
         loading={r.loading}
         error={r.error}

@@ -12,6 +12,7 @@ import {
 } from '../components/GymMapCard';
 import {
   Card,
+  GymEditorialVisual,
   InfoList,
   PrimaryButton,
   ProviderAttribution,
@@ -19,6 +20,7 @@ import {
   StatusBadge,
   TextField,
   TechnicalLabel,
+  extractImageUrl,
   uiStyles as styles,
 } from '../components/UI';
 import {
@@ -419,7 +421,13 @@ export function GymsScreen({ navigation, route }) {
                   onPress={() => openDetail(g)}
                   style={{ gap: 6 }}
                 >
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                    <GymEditorialVisual
+                      imageUrl={extractImageUrl(g)}
+                      variant="thumb"
+                      width={52}
+                      height={52}
+                    />
                     <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
                       <Text style={[styles.cardTitle, { marginTop: 0 }]}>{g.name}</Text>
                       <Text style={[styles.bodySmall, { marginTop: 0 }]}>

@@ -16,6 +16,7 @@ import {
   AccordionSection,
   Card,
   DarkHeroCard,
+  NutritionCategoryVisual,
   PrimaryButton,
   ProviderAttribution,
   SafetyNotice,
@@ -25,6 +26,7 @@ import {
   StatusBadge,
   TextField,
   cleanWebCitations,
+  extractImageUrl,
   uiStyles as styles,
 } from '../components/UI';
 import { useAuth } from '../state/AuthContext';
@@ -543,17 +545,27 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                             borderRadius: tokens.radius.sm,
                             backgroundColor: tokens.color.background,
                             padding: 12,
-                            gap: 4,
+                            gap: 6,
                           }}
                         >
-                          <Text style={[styles.body, { marginTop: 0, fontFamily: fontFamilies.bodySemiBold }]}>
-                            {s?.name || 'Suplemen'}
-                          </Text>
-                          {Array.isArray(s?.example_brands) && s.example_brands.length > 0 ? (
-                            <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                              Contoh merek: {s.example_brands.join(', ')}
-                            </Text>
-                          ) : null}
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                            <NutritionCategoryVisual
+                              name={s?.name || 'Suplemen'}
+                              category={s?.category || 'suplemen'}
+                              imageUrl={extractImageUrl(s)}
+                              size={46}
+                            />
+                            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                              <Text style={[styles.body, { marginTop: 0, fontFamily: fontFamilies.bodySemiBold }]}>
+                                {s?.name || 'Suplemen'}
+                              </Text>
+                              {Array.isArray(s?.example_brands) && s.example_brands.length > 0 ? (
+                                <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                                  Contoh merek: {s.example_brands.join(', ')}
+                                </Text>
+                              ) : null}
+                            </View>
+                          </View>
                           {s?.purpose ? (
                             <Text style={[styles.bodySmall, { marginTop: 0 }]}>{s.purpose}</Text>
                           ) : null}

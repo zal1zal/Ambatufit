@@ -14,6 +14,12 @@ import IconHome from '../../assets/icon-home.svg';
 import IconNext from '../../assets/icon-next.svg';
 import { tokens } from '../theme/tokens';
 import { fontFamilies } from '../theme/fonts';
+import {
+  DosageFormVisual,
+  MedicationCategoryMark,
+  ProfessionalAvatar,
+  extractImageUrl,
+} from './VisualAssets';
 
 export function PrimaryButton({
   title,
@@ -400,6 +406,20 @@ export function SafetyNotice({ level = 'urgent', title, message, style }) {
 }
 export const SafetyBanner = SafetyNotice;
 
+export {
+  BannerAccentVisual,
+  DosageFormVisual,
+  EmptyStateIllustration,
+  GymEditorialVisual,
+  MedicationCategoryMark,
+  NutritionCategoryVisual,
+  OrganSystemVisual,
+  ProfessionalAvatar,
+  REMOTE_ILLUSTRATIONS,
+  REMOTE_PHOTOS,
+  SafeVisualImage,
+  extractImageUrl,
+} from './VisualAssets';
 export { FormattedText, normalizeMathAndSymbols } from './FormattedText';
 
 export function InfoList({ items = [], style }) {
@@ -689,33 +709,15 @@ export function ProfessionalCard({ item, onPress }) {
   const specialty = rawSpec
     ? SPECIALTY_NAME_MAP[String(rawSpec).toLowerCase()] || rawSpec
     : 'Tenaga Kesehatan';
-  const initials = name
-    .replace(/^(dr\.?|prof\.?)\s+/i, '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((s) => s[0]?.toUpperCase() || '')
-    .join('') || 'TP';
   return (
     <Pressable accessibilityRole="button" onPress={onPress}>
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 22,
-              backgroundColor: tokens.color.accentBackground,
-              borderWidth: 1,
-              borderColor: tokens.color.border,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 15, color: tokens.color.accent }}>
-              {initials}
-            </Text>
-          </View>
+          <ProfessionalAvatar
+            specialty={rawSpec}
+            avatarUrl={extractImageUrl(item)}
+            size={50}
+          />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.cardTitle}>{name}</Text>
             <Text style={styles.bodySmall}>{specialty}</Text>
@@ -757,7 +759,6 @@ export function MedicationSafetyNotice({ status = 'informational', message }) {
 export function MedicationInformationCard({ item, onPress }) {
   if (!item || !item.source?.reference_id) return null;
   const isLimited = item.category === 'obat_bebas_terbatas';
-  const dotColor = isLimited ? '#2563EB' : '#16A34A';
   const badgeBg = isLimited ? '#EFF6FF' : '#F0FDF4';
   const badgeBorder = isLimited ? '#BFDBFE' : '#BBF7D0';
   return (
@@ -777,16 +778,7 @@ export function MedicationInformationCard({ item, onPress }) {
               borderColor: badgeBorder,
             }}
           >
-            <View
-              style={{
-                width: 10,
-                height: 10,
-                borderRadius: 5,
-                backgroundColor: dotColor,
-                borderWidth: 1,
-                borderColor: tokens.color.text,
-              }}
-            />
+            <MedicationCategoryMark category={item.category} size={14} />
             <Text
               style={{
                 fontFamily: fontFamilies.bodySemiBold,
@@ -800,8 +792,17 @@ export function MedicationInformationCard({ item, onPress }) {
           </View>
           <Text style={styles.link}>Detail ›</Text>
         </View>
-        <Text style={styles.cardTitle}>{item.display_name}</Text>
-        <Text style={styles.bodySmall}>{item.active_ingredient}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <DosageFormVisual
+            dosageForm={item.dosage_form}
+            name={item.display_name}
+            size={48}
+          />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text style={[styles.cardTitle, { marginTop: 0 }]}>{item.display_name}</Text>
+            <Text style={[styles.bodySmall, { marginTop: 0 }]}>{item.active_ingredient}</Text>
+          </View>
+        </View>
         {Array.isArray(item.general_indications) && item.general_indications.length > 0 ? (
           <Text style={styles.bodySmall} numberOfLines={2}>
             {item.general_indications.join(', ')}

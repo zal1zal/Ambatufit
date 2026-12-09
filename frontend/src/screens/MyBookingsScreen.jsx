@@ -4,6 +4,7 @@ import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import {
   Card,
+  EmptyStateIllustration,
   PrimaryButton,
   SecondaryButton,
   StatusBadge,
@@ -25,6 +26,9 @@ export function MyBookingsScreen({ navigation, route }) {
       route={route}
       title="Riwayat Konsultasi"
     >
+      {!r.loading && !r.error && !items.length ? (
+        <EmptyStateIllustration kind="bookings" size={124} />
+      ) : null}
       <DataState
         loading={r.loading}
         error={r.error}

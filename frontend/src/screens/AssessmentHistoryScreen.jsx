@@ -5,6 +5,7 @@ import { ROUTES } from '../navigation/routeNames';
 import { t } from '../theme/copy';
 import {
   Card,
+  EmptyStateIllustration,
   StatusBadge,
   formatIndonesianDate,
   uiStyles as styles,
@@ -20,6 +21,9 @@ export function AssessmentHistoryScreen({ navigation }) {
       route={{ name: ROUTES.AssessmentHistory }}
       title="Riwayat Penilaian"
     >
+      {!r.loading && !r.error && !items.length ? (
+        <EmptyStateIllustration kind="history" size={124} />
+      ) : null}
       <DataState
         loading={r.loading}
         error={r.error}

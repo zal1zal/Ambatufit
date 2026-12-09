@@ -16,7 +16,9 @@ import {
   AccordionSection,
   CameraBarcodeScanner,
   Card,
+  DosageFormVisual,
   InfoList,
+  MedicationCategoryMark,
   ConsentToggle,
   EvidenceInput,
   FormattedText,
@@ -501,8 +503,18 @@ export function MedicationsScreen({ navigation, route }) {
                 }
               >
                 <Card>
-                  <TechnicalLabel>{categoryLabel}</TechnicalLabel>
-                  <Text style={styles.cardTitle}>{prod.product_name}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <MedicationCategoryMark registrationNumber={prod.registration_number} size={14} />
+                    <TechnicalLabel>{categoryLabel}</TechnicalLabel>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <DosageFormVisual
+                      dosageForm={prod.dosage_form}
+                      name={prod.product_name}
+                      size={48}
+                    />
+                    <Text style={[styles.cardTitle, { flex: 1, marginTop: 0 }]}>{prod.product_name}</Text>
+                  </View>
                   <InfoList
                     items={[
                       prod.generic_name ? { label: 'Nama Generik', value: prod.generic_name } : null,

@@ -284,3 +284,29 @@ Layanan berikut bersifat internal / off-STB dan **bukan** API publik untuk dikon
 - Laporan verifikasi endpoint publik & Cloudflare Tunnel: [`backend/reports/public-api-verification.md`](backend/reports/public-api-verification.md)
 - Panduan setup & deployment STB backend: [`backend/README.md`](backend/README.md)
 - Contoh koleksi request HTTP: [`backend/api.http`](backend/api.http)
+
+---
+
+## Image & Illustration Credits
+
+Seluruh foto bebas lisensi dan ilustrasi editorial dipanggil secara *on-demand* melalui HTTPS (dengan *graceful fallback* vektor lokal di [`frontend/src/components/VisualAssets.jsx`](frontend/src/components/VisualAssets.jsx)) serta memprioritaskan URL gambar asli dari API mitra (Open Food Facts / AmbatuNourish & AmbatuMove) apabila tersedia.
+
+| Aset / Kunci di `VisualAssets.jsx` | Digunakan di Layar | Website Sumber | Kreator / Lisensi | Link Sumber |
+| :--- | :--- | :--- | :--- | :--- |
+| `REMOTE_ILLUSTRATIONS.bannerSymptom` (`doctors-orders`) | Beranda (`HomeScreen.jsx` — Banner Cek Gejala) | unDraw | Katerina Limpitsouni / unDraw Open Source License | https://undraw.co/illustrations |
+| `REMOTE_ILLUSTRATIONS.bannerNutrition` (`breakfast-together`) | Beranda (`HomeScreen.jsx` — Banner Rencana & Info Gizi) | unDraw | Katerina Limpitsouni / unDraw Open Source License | https://undraw.co/illustrations |
+| `REMOTE_ILLUSTRATIONS.bannerProgress` (`fitness-tracker`) | Beranda (`HomeScreen.jsx` — Banner Progres Harian) | unDraw | Katerina Limpitsouni / unDraw Open Source License | https://undraw.co/illustrations |
+| `REMOTE_ILLUSTRATIONS.emptyBookings` (`online-calendar`) | Riwayat Konsultasi (`MyBookingsScreen.jsx` — Empty State) | unDraw | Katerina Limpitsouni / unDraw Open Source License | https://undraw.co/illustrations |
+| `REMOTE_ILLUSTRATIONS.emptyHistory` (`data-input`) | Riwayat Penilaian (`AssessmentHistoryScreen.jsx` — Empty State) | unDraw | Katerina Limpitsouni / unDraw Open Source License | https://undraw.co/illustrations |
+| `REMOTE_PHOTOS.gymBanner` (`SRWV8BAHE6`) | Detail Gym (`GymDetailScreen.jsx`) | StockSnap (via Openverse) | Marcin Czaja / CC0 1.0 Public Domain | https://stocksnap.io/photo/gym-weights-SRWV8BAHE6 |
+| `REMOTE_PHOTOS.gymThumb` (`QP7WI19WFG`) | Direktori Gym (`GymsScreen.jsx`) | StockSnap (via Openverse) | Skitter Photo / CC0 1.0 Public Domain | https://stocksnap.io/photo/weights-dumbbells-QP7WI19WFG |
+| `REMOTE_PHOTOS.nutritionBowl` (`28VMIPXPQ4`) | Info & Target Gizi (`NutritionScreen.jsx`), Rencana Personal (`PersonalizedPlanScreen.jsx`) | StockSnap (via Openverse) | Lily Lvnatikk / CC0 1.0 Public Domain | https://stocksnap.io/photo/healthy-food-28VMIPXPQ4 |
+| `REMOTE_PHOTOS.nutritionSalad` (`NI4QYAXHA0`) | Info & Target Gizi (`NutritionScreen.jsx` — Kategori Sayur/Buah) | StockSnap (via Openverse) | Foodie Girl / CC0 1.0 Public Domain | https://stocksnap.io/photo/salad-bowl-NI4QYAXHA0 |
+| `REMOTE_PHOTOS.nutritionProtein` (`34LMASJHCT`) | Info & Target Gizi (`NutritionScreen.jsx` — Kategori Protein) | StockSnap (via Openverse) | Krzysztof Puszczyński / CC0 1.0 Public Domain | https://stocksnap.io/photo/grilled-chicken-34LMASJHCT |
+| `REMOTE_PHOTOS.nutritionDrink` (`HWFUPZEHMO`) | Info & Target Gizi (`NutritionScreen.jsx` — Kategori Minuman/Susu) | StockSnap (via Openverse) | Patryk Dziejma / CC0 1.0 Public Domain | https://stocksnap.io/photo/fruit-smoothie-HWFUPZEHMO |
+| `REMOTE_PHOTOS.medTablets` (`TPI078T0IS`) | Katalog & Detail Obat (`MedicationsScreen.jsx`, `MedicationDetailScreen.jsx`) | StockSnap (via Openverse) | Martin Vorel / CC0 1.0 Public Domain | https://stocksnap.io/photo/pills-medicine-TPI078T0IS |
+| `REMOTE_PHOTOS.medCapsules` (`S5WGVL18A9`) | Katalog & Detail Obat (`MedicationsScreen.jsx`, `MedicationDetailScreen.jsx`), Suplemen (`PersonalizedPlanScreen.jsx`) | StockSnap (via Openverse) | Freestocks.org / CC0 1.0 Public Domain | https://stocksnap.io/photo/pills-medicine-S5WGVL18A9 |
+| `REMOTE_PHOTOS.proDoctor` (`KN1OCKC4Y2`) | Tenaga Profesional (`ProfessionalsScreen.jsx`, `ProfessionalDetailScreen.jsx` — Dokter) | StockSnap (via Openverse) | Direct Media / CC0 1.0 Public Domain | https://stocksnap.io/photo/male-doctor-KN1OCKC4Y2 |
+| `REMOTE_PHOTOS.proDietitian` (`UEN75CX6KA`) | Tenaga Profesional (`ProfessionalsScreen.jsx`, `ProfessionalDetailScreen.jsx` — Ahli Gizi) | StockSnap (via Openverse) | Lisa Fotios / CC0 1.0 Public Domain | https://stocksnap.io/photo/woman-holding-UEN75CX6KA |
+| Gambar produk pangan dinamis (`imageUrl` / `image_url`) | Info & Target Gizi (`NutritionScreen.jsx`) | Open Food Facts / AmbatuNourish | Open Database License (ODbL) / API Mitra | https://world.openfoodfacts.org |
+| Tile Peta Lokasi Gym | Direktori & Detail Gym (`GymMapCard.jsx`) | Esri World Street Map & OpenStreetMap | © Esri, © OpenStreetMap contributors | https://www.openstreetmap.org/copyright |

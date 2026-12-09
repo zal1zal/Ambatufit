@@ -17,6 +17,7 @@ import {
   IconSymptom,
 } from '../components/FeatureIcons';
 import {
+  BannerAccentVisual,
   Card,
   ContentCard,
   DarkHeroCard,
@@ -127,10 +128,19 @@ export function HomeScreen({ navigation }) {
         >
           <View style={{ width: slideWidth, paddingRight: 2 }}>
             <DarkHeroCard
-              title="Cek Gejala dengan AI"
-              subtitle="Penilaian awal terstruktur. Bukan diagnosis medis."
               style={{ minHeight: isCompact ? 168 : 180, justifyContent: 'space-between' }}
             >
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                  <Text style={[styles.sectionTitle, { color: tokens.color.textOnDark }]}>
+                    Cek Gejala dengan AI
+                  </Text>
+                  <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark, marginTop: 0 }]}>
+                    Penilaian awal terstruktur. Bukan diagnosis medis.
+                  </Text>
+                </View>
+                <BannerAccentVisual kind="symptom" size={56} />
+              </View>
               <PrimaryButton
                 title="Mulai Cek Gejala"
                 onPress={() => navigation.navigate(ROUTES.SymptomAssessment)}
@@ -143,10 +153,17 @@ export function HomeScreen({ navigation }) {
             <ContentCard
               tone="accent"
               compact={false}
-              title="Rencana & Info Gizi"
-              subtitle="Target harian disesuaikan dengan profil gizi Anda."
               style={{ minHeight: isCompact ? 168 : 180, justifyContent: 'space-between' }}
             >
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                  <Text style={styles.sectionTitle}>Rencana & Info Gizi</Text>
+                  <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                    Target harian disesuaikan dengan profil gizi Anda.
+                  </Text>
+                </View>
+                <BannerAccentVisual kind="nutrition" size={56} />
+              </View>
               <SecondaryButton
                 title="Lihat Rencana"
                 onPress={() => navigation.navigate(ROUTES.PersonalizedPlan)}
@@ -159,10 +176,17 @@ export function HomeScreen({ navigation }) {
             <ContentCard
               tone="light"
               compact={false}
-              title="Catat kondisi hari ini"
-              subtitle="Simpan keluhan atau kebiasaan harian."
               style={{ minHeight: isCompact ? 168 : 180, justifyContent: 'space-between' }}
             >
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                  <Text style={styles.sectionTitle}>Catat kondisi hari ini</Text>
+                  <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                    Simpan keluhan atau kebiasaan harian.
+                  </Text>
+                </View>
+                <BannerAccentVisual kind="progress" size={56} />
+              </View>
               <SecondaryButton
                 title="Catat Kondisi"
                 onPress={() => navigation.navigate(ROUTES.Progress)}

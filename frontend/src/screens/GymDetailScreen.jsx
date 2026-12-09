@@ -6,11 +6,13 @@ import { tokens } from '../theme/tokens';
 import { GymMapCard, openGymInMaps } from '../components/GymMapCard';
 import {
   Card,
+  GymEditorialVisual,
   InfoList,
   ProviderAttribution,
   SecondaryButton,
   StatusBadge,
   TechnicalLabel,
+  extractImageUrl,
   uiStyles as styles,
 } from '../components/UI';
 import {
@@ -93,6 +95,11 @@ export function GymDetailScreen({ navigation, route }) {
 
       {gym ? (
         <>
+          <GymEditorialVisual
+            imageUrl={extractImageUrl(gym)}
+            variant="banner"
+            height={112}
+          />
           <GymMapCard
             gyms={[
               {

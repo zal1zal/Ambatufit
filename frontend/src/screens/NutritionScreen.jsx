@@ -8,6 +8,7 @@ import {
   AccordionSection,
   Card,
   DarkHeroCard,
+  NutritionCategoryVisual,
   PrimaryButton,
   ProviderAttribution,
   SafetyNotice,
@@ -16,6 +17,7 @@ import {
   StatusBadge,
   TextField,
   TechnicalLabel,
+  extractImageUrl,
   formatIndonesianDate,
   uiStyles as styles,
 } from '../components/UI';
@@ -808,10 +810,16 @@ export function NutritionScreen({ navigation, route }) {
                             flexDirection: 'row',
                             justifyContent: 'space-between',
                             alignItems: 'flex-start',
-                            gap: 8,
+                            gap: 10,
                           }}
                         >
-                          <View style={{ flex: 1, gap: 2 }}>
+                          <NutritionCategoryVisual
+                            name={brandTitle}
+                            category={product.category}
+                            imageUrl={extractImageUrl(product)}
+                            size={54}
+                          />
+                          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                             <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16 }]}>
                               {brandTitle}
                             </Text>
