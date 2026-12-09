@@ -140,7 +140,12 @@ export function AssessmentResultScreen({ navigation, route }) {
 
           <Pressable
             accessibilityRole="button"
-            onPress={() => navigation.navigate(ROUTES.Medications, { assessment_id: id })}
+            onPress={() =>
+              navigation.navigate(ROUTES.Medications, {
+                assessment_id: id,
+                fallback_otc: !isUrgent,
+              })
+            }
             style={({ pressed }) => ({
               minHeight: 48,
               flexDirection: 'row',
