@@ -67,6 +67,7 @@ export function NutritionScreen({ navigation, route }) {
   const [nourishPassword, setNourishPassword] = useState('');
   const [nourishAuthBusy, setNourishAuthBusy] = useState(false);
   const [nourishAuthError, setNourishAuthError] = useState('');
+  const [usingIntegrationMode, setUsingIntegrationMode] = useState(false);
 
   // Rekomendasi Produk & Merek (AmbatuNourish)
   const [productQuery, setProductQuery] = useState('');
@@ -98,8 +99,92 @@ export function NutritionScreen({ navigation, route }) {
     }
   };
 
+  const loadIntegrationProducts = async (query = '') => {
+    if (!ApiService.integration?.nutritionFoods) return;
+    setProductsLoading(true);
+    setProductsError('');
+    try {
+      const res = await ApiService.integration.nutritionFoods(query.trim() || undefined);
+      const list = Array.isArray(res?.items) ? res.items.slice(0, 8) : [];
+      setRecommendations(
+        list.map((item) => ({
+          product: {
+            id: item.id,
+            name: item.name,
+            serving: '100 g',
+            nutrients: {
+              caloriesKcal: item.calories_kcal ?? null,
+              proteinG: item.protein_g ?? null,
+              carbsG: item.carbs_g ?? null,
+              fatG: item.fat_g ?? null,
+            },
+          },
+          assessment: null,
+        })),
+      );
+      if (list.length === 0 && res?.provider_status === 'unavailable') {
+        setProductsError('Layanan katalog AmbatuNourish sedang tidak dapat dijangkau sementara.');
+      }
+    } catch (e) {
+      setRecommendations([]);
+      setProductsError(getError(e));
+    } finally {
+      setProductsLoading(false);
+    }
+  };
+
+  const loadFromAmbatuFitFallback = async (query = '') => {
+    setUsingIntegrationMode(true);
+    setLinked(false);
+    try {
+      const plansRes = await ApiService.plans?.list?.();
+      const plansList = Array.isArray(plansRes?.items) ? plansRes.items : [];
+      const activePlan =
+        plansList.find((p) => p?.status === 'active') || plansList[0] || null;
+      const t = activePlan?.nutrition?.targets || null;
+      if (activePlan) {
+        setPlan({
+          sourceName: 'Rencana Gizi AmbatuFit',
+          version: activePlan.version || 1,
+          targets: t
+            ? {
+                caloriesKcal: t.calories_kcal ?? null,
+                proteinG: t.protein_g ?? null,
+                carbsG: t.carbs_g ?? null,
+                fatG: t.fat_g ?? null,
+              }
+            : {},
+        });
+        if (t) {
+          setDailyTargets({
+            source: 'NUTRITION_PLAN',
+            caloriesKcal: t.calories_kcal ?? null,
+            proteinG: t.protein_g ?? null,
+            carbsG: t.carbs_g ?? null,
+            fatG: t.fat_g ?? null,
+            sugarLimitG: t.max_sugar_g ?? null,
+            sodiumLimitMg: t.max_sodium_mg ?? null,
+          });
+        }
+        if (activePlan.safety_level && activePlan.safety_level !== 'none') {
+          setBookingOffer({
+            recommended: true,
+            safetyLevel: activePlan.safety_level,
+            safetyNotes: activePlan.safety_notes || [],
+          });
+        }
+      }
+    } catch {
+      // Keep graceful empty targets if no plan exists yet
+    }
+    await loadIntegrationProducts(query);
+  };
+
   const loadRecommendations = async (query = '') => {
-    if (!ApiService.nourish?.products) return;
+    if (usingIntegrationMode || !ApiService.nourish?.products) {
+      await loadIntegrationProducts(query);
+      return;
+    }
     setProductsLoading(true);
     setProductsError('');
     try {
@@ -130,6 +215,11 @@ export function NutritionScreen({ navigation, route }) {
       );
       setRecommendations(assessed);
     } catch (e) {
+      if (e?.status === 401 && ApiService.integration?.nutritionFoods) {
+        setUsingIntegrationMode(true);
+        await loadIntegrationProducts(query);
+        return;
+      }
       setRecommendations([]);
       setProductsError(getError(e));
     } finally {
@@ -138,12 +228,19 @@ export function NutritionScreen({ navigation, route }) {
   };
 
   const loadAll = async () => {
-    if (!configured) {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     setError('');
+    setUsingIntegrationMode(false);
+    const hasNourishUserToken =
+      typeof ApiService.nourish?.hasToken === 'function' ? ApiService.nourish.hasToken() : true;
+    if (!configured || (!hasNourishUserToken && Boolean(ApiService.integration?.nutritionFoods))) {
+      try {
+        await loadFromAmbatuFitFallback(productQuery);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
     let skipRecs = false;
     try {
       const today = todayJakartaISO();
@@ -163,12 +260,7 @@ export function NutritionScreen({ navigation, route }) {
         const primaryReason = linkRes.reason || planRes.reason;
         if (primaryReason?.status === 401) {
           skipRecs = true;
-          setLinked(false);
-          setPlan(null);
-          setDailyTargets(null);
-          setDailySummary(null);
-          setPreference(null);
-          setBookingOffer(null);
+          await loadFromAmbatuFitFallback(productQuery);
           return;
         }
         skipRecs = true;
@@ -360,9 +452,13 @@ export function NutritionScreen({ navigation, route }) {
       navigation={navigation}
       route={route || { name: ROUTES.Nutrition }}
       title="Info & Target Gizi"
-      subtitle={linked === false ? 'Hubungkan akun untuk menyelaraskan target gizi.' : undefined}
+      subtitle={
+        linked === false && !usingIntegrationMode
+          ? 'Hubungkan akun untuk menyelaraskan target gizi.'
+          : undefined
+      }
     >
-      {!configured ? (
+      {!configured && !usingIntegrationMode ? (
         <>
           <ServiceStatusNotice provider="AmbatuNourish" status="not_configured" />
           <Card compact>
@@ -395,7 +491,7 @@ export function NutritionScreen({ navigation, route }) {
               {/* Peringatan Urgent SELALU paling atas sebelum rekomendasi/CTA lainnya */}
               {isUrgent && renderSafetyAndProfessionals()}
 
-              {linked === false && (
+              {linked === false && !usingIntegrationMode && (
                 <View
                   style={{
                     backgroundColor: tokens.color.accentBackground,

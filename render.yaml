@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: ambatufit-integration
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn integration.server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: INTEGRATION_MODE
+        value: live
+      - key: PARTNER_CONTRACTS_CONFIRMED
+        value: "true"
+      - key: INTEGRATION_TIMEOUT_SECONDS
+        value: "12"
+      - key: NUTRITION_PROVIDER_BASE_URL
+        value: https://stb.stei.fun/api/v1
+      - key: GYM_PROVIDER_BASE_URL
+        value: https://nizdri.stei.fun/api/v1
+      - key: CORS_ORIGINS
+        value: https://ambatufit.stei.fun,http://localhost:8081
+      - key: JWT_SECRET
+        sync: false
+      - key: INTEGRATION_API_TOKEN
+        sync: false
+      - key: NUTRITION_PROVIDER_API_KEY
+        sync: false
+      - key: NUTRITION_PROVIDER_EMAIL
+        sync: false
+      - key: NUTRITION_PROVIDER_PASSWORD
+        sync: false
+      - key: GYM_PROVIDER_API_KEY
+        sync: false

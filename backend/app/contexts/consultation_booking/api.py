@@ -1,8 +1,9 @@
-from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+import json
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.db import get_db, User
+from app.db import get_db, HealthProfile, PersonalizedPlan, User
 from app.contexts.identity_access.service import (
     get_current_user,
     require_role,
@@ -170,4 +171,70 @@ def partner_check_injury_or_pain(
 ):
     doctors = ConsultationService(db).get_professionals(specialty="doctor")
     return evaluate_partner_injury_check(req, doctors=doctors)
+
+
+@router.get("/partner/nutrition-plan")
+def partner_get_active_nutrition_plan(
+    email: Optional[str] = Query(None, max_length=128),
+    user_id: Optional[str] = Query(None, max_length=64),
+    provider_id: str = Depends(verify_partner_api_key),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """
+    Partner-scoped nutrition plan summary authenticated via X-API-Key only
+    (no end-user login required). Returns the active nutrition targets,
+    safety_level, allergies, and recommended dietitians.
+    """
+    target_user = None
+    if user_id:
+        target_user = db.query(User).filter(User.id == user_id).first()
+    elif email:
+        target_user = db.query(User).filter(User.email == email.strip().lower()).first()
+    else:
+        target_user = db.query(User).filter(User.email == "pengguna.demo@ambatufit.local").first()
+
+    plan_query = db.query(PersonalizedPlan)
+    if target_user:
+        plan_query = plan_query.filter(PersonalizedPlan.user_id == target_user.id)
+
+    plan = (
+        plan_query.filter(PersonalizedPlan.status == "active")
+        .order_by(PersonalizedPlan.updated_at.desc(), PersonalizedPlan.version.desc())
+        .first()
+    ) or (
+        plan_query.order_by(PersonalizedPlan.updated_at.desc(), PersonalizedPlan.version.desc()).first()
+    )
+
+    if not plan:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Belum ada rencana nutrisi aktif untuk pengguna tersebut.",
+        )
+
+    profile = db.query(HealthProfile).filter(HealthProfile.user_id == plan.user_id).first()
+    try:
+        nutr = json.loads(plan.nutrition_section_json or "{}")
+    except Exception:
+        nutr = {}
+    try:
+        safety_notes = json.loads(plan.safety_notes_json or "[]")
+    except Exception:
+        safety_notes = []
+
+    dietitians = ConsultationService(db).get_professionals(specialty="dietitian")
+    return {
+        "plan_id": plan.id,
+        "user_ref": plan.user_id,
+        "version": plan.version,
+        "status": plan.status,
+        "goal": plan.goal,
+        "safety_level": plan.safety_level,
+        "safety_notes": safety_notes,
+        "targets": nutr.get("targets") or {},
+        "guidance_notes": nutr.get("guidance_notes") or [],
+        "allergies": profile.allergies if profile else [],
+        "dietary_preferences": profile.dietary_preferences if profile else [],
+        "recommended_professionals": [d.model_dump() for d in dietitians],
+        "updated_at": plan.updated_at.isoformat() + "Z" if plan.updated_at else None,
+    }
 

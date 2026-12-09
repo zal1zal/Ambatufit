@@ -19,6 +19,7 @@ from app.db import (
     HealthProfile,
     Assessment,
     MonitoringEntry,
+    PersonalizedPlan,
     Professional,
     ProfessionalSlot,
     MedicationCatalogItem,
@@ -323,8 +324,102 @@ def _ensure_demo_user_rich_data(db):
         )
         added_assess += 1
 
+    added_plans = 0
+    if db.query(PersonalizedPlan).filter(PersonalizedPlan.user_id == user.id).count() == 0:
+        db.add(
+            PersonalizedPlan(
+                id="plan-demo-active-001",
+                user_id=user.id,
+                version=1,
+                parent_plan_id=None,
+                status="active",
+                goal="balanced_nutrition",
+                profile_snapshot_json=json.dumps(
+                    {
+                        "user_id": user.id,
+                        "age_years": 22,
+                        "health_goal": "balanced_nutrition",
+                        "dietary_preferences": ["high_protein", "balanced_meals"],
+                        "activity_preferences": ["walking", "cycling", "gym"],
+                        "known_conditions": [],
+                        "missing_fields": [],
+                        "reported_complaint": "Kelelahan ringan & evaluasi pola makan tinggi protein",
+                        "recovery_focus_title": "Program Gizi Seimbang & Pemulihan Energi Harian",
+                        "recovery_focus": "Menjaga kecukupan protein dan serat harian, membatasi gula & natrium, serta evaluasi berkala bersama ahli gizi.",
+                        "daily_schedule": [
+                            ["07.00 - 07.30", "Sarapan Tinggi Protein", "Oatmeal hangat, telur rebus, dan susu rendah lemak.", "Menjaga energi stabil sepanjang pagi."],
+                            ["12.30 - 13.00", "Makan Siang Gizi Seimbang", "1/2 piring sayur hijau, 1/4 lauk protein, 1/4 karbohidrat kompleks.", "Mendukung pemulihan otot dan kenyang lebih lama."],
+                            ["17.30 - 18.00", "Aktivitas Fisik Ringan-Sedang", "Jalan cepat atau bersepeda santai 30 menit.", "Meningkatkan kebugaran kardiovaskular tanpa beban berlebih."],
+                            ["21.30 - 22.30", "Evaluasi & Tidur Cukup", "Catat asupan air & tidur di tab Perkembangan, lalu tidur 7-8 jam.", "Memaksimalkan pemulihan jaringan tubuh."],
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                safety_level="review_recommended",
+                safety_notes_json=json.dumps(
+                    [
+                        "Disarankan berdiskusi dengan Ahli Gizi (Siti Aminah, S.Gz, RD atau Bagus Wibowo, S.Gz, M.Gizi) untuk penyesuaian target makronutrisi dan alergi kacang tanah."
+                    ],
+                    ensure_ascii=False,
+                ),
+                habits_json=json.dumps(
+                    [
+                        {"id": "hab-demo-1", "title": "Hidrasi Minimal 2 Liter", "description": "Minum 8 gelas air putih tersebar sepanjang hari.", "category": "nutrition"},
+                        {"id": "hab-demo-2", "title": "Prioritaskan Protein & Serat", "description": "Sertakan sumber protein tanpa lemak dan sayur pada tiap makan utama.", "category": "nutrition"},
+                        {"id": "hab-demo-3", "title": "Jalan Santai 30 Menit", "description": "Lakukan aktivitas aerobik ringan-sedang 4-5 kali per minggu.", "category": "activity"},
+                    ],
+                    ensure_ascii=False,
+                ),
+                nutrition_section_json=json.dumps(
+                    {
+                        "provider": "ambatunoutrish",
+                        "provider_status": "available",
+                        "targets": {
+                            "calories_kcal": 2250,
+                            "protein_g": 115,
+                            "carbs_g": 270,
+                            "fat_g": 65,
+                            "fiber_g": 28,
+                            "max_sugar_g": 30,
+                            "max_sodium_mg": 2000,
+                            "water_liters": 2.3,
+                        },
+                        "items": [],
+                        "guidance_notes": [
+                            "Target gizi harian: ~2250 kkal, 115 g protein, maks 30 g gula tambahan, maks 2000 mg natrium.",
+                            "Hindari produk mengandung kacang tanah sesuai catatan alergi profil.",
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                activity_section_json=json.dumps(
+                    {
+                        "provider": "ambatumove",
+                        "provider_status": "available",
+                        "restricted_by_safety": False,
+                        "gyms": [],
+                        "guidance_notes": [
+                            "Pilih latihan ringan-sedang 30 menit di sore hari sesuai jadwal bebas Anda.",
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                monitoring_guidance_json=json.dumps(
+                    [
+                        "Catat asupan air, jam tidur, dan keluhan harian di tab Perkembangan setiap 1-3 hari."
+                    ],
+                    ensure_ascii=False,
+                ),
+                rag_citations_json="[]",
+                clarification_questions_json="[]",
+                created_at=now - timedelta(hours=2),
+                updated_at=now - timedelta(hours=2),
+            )
+        )
+        added_plans += 1
+
     db.commit()
-    return added_mon, added_assess
+    return added_mon, added_assess, added_plans
 
 
 def seed_database():
@@ -336,10 +431,10 @@ def seed_database():
         _upsert_extra_otc_medications(db)
         added_pros = _ensure_demo_professionals(db)
         added_slots = _ensure_demo_slots(db)
-        added_mon, added_assess = _ensure_demo_user_rich_data(db)
+        added_mon, added_assess, added_plans = _ensure_demo_user_rich_data(db)
         print(
             f"Demo seed complete (+{added_pros} professionals, +{added_slots} slots, "
-            f"+{added_mon} monitoring entries, +{added_assess} assessments)."
+            f"+{added_mon} monitoring entries, +{added_assess} assessments, +{added_plans} plans)."
         )
     except Exception as e:
         db.rollback()
