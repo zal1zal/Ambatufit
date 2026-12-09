@@ -369,13 +369,21 @@ export const ApiService = {
     list: () => checked(listSchema(personalizedPlanSchema), core('/plans')),
     get: (id) => checked(personalizedPlanSchema, core(`/plans/${encodeURIComponent(id)}`)),
     createDraft: (payload = {}) =>
-      checked(personalizedPlanSchema, core('/plans/draft', 'POST', payload)),
+      checked(
+        personalizedPlanSchema,
+        request({ path: '/plans/draft', method: 'POST', body: payload, timeout: 30000 }),
+      ),
     activate: (id) =>
       checked(personalizedPlanSchema, core(`/plans/${encodeURIComponent(id)}/activate`, 'POST')),
     revise: (id, payload) =>
       checked(
         personalizedPlanSchema,
-        core(`/plans/${encodeURIComponent(id)}/revise`, 'POST', payload),
+        request({
+          path: `/plans/${encodeURIComponent(id)}/revise`,
+          method: 'POST',
+          body: payload,
+          timeout: 30000,
+        }),
       ),
   },
   progress: {
