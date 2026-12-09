@@ -44,7 +44,7 @@ export function HomeScreen({ navigation }) {
       ?.then((res) => {
         if (alive && res) setProfile(res);
       })
-      ?.catch(() => {});
+      ?.catch(() => { });
     return () => {
       alive = false;
     };
@@ -257,12 +257,12 @@ export function HomeScreen({ navigation }) {
         <Text style={[styles.bodySmall, { marginTop: 0 }]}>
           {profile
             ? [
-                GOAL_LABEL_ID[profile.health_goal] || 'Kesehatan Personal',
-                profile.city ? `Domisili: ${profile.city}` : null,
-                profile.busy_hours ? `Sibuk: ${profile.busy_hours}` : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')
+              GOAL_LABEL_ID[profile.health_goal] || 'Kesehatan Personal',
+              profile.city ? `Domisili: ${profile.city}` : null,
+              profile.busy_hours ? `Sibuk: ${profile.busy_hours}` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')
             : 'Catat perkembangan Anda atau lihat riwayat sebelumnya.'}
         </Text>
         {readiness === 'needs_review' ? (

@@ -16,8 +16,10 @@ import {
   Card,
   DarkHeroCard,
   PrimaryButton,
+  ProviderAttribution,
   SafetyNotice,
   SecondaryButton,
+  ServiceStatusNotice,
   SimpleTable,
   StatusBadge,
   TextField,
@@ -391,11 +393,32 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                   • {n}
                 </Text>
               ))}
-              {(current.nutrition?.items || []).map((f) => (
-                <Text key={f.id} style={styles.body}>
-                  • {f.name} ({f.calories_kcal ?? '—'} kkal, Protein {f.protein_g ?? '—'} g)
-                </Text>
-              ))}
+              {(current.nutrition?.items || []).length > 0 ? (
+                <>
+                  <Text style={styles.cardTitle}>
+                    Rekomendasi Produk & Fakta Gizi per 100g (AmbatuNourish)
+                  </Text>
+                  <SimpleTable
+                    headers={['Produk (AmbatuNourish)', 'Energi', 'Protein / Karbo / Lemak']}
+                    rows={(current.nutrition.items || []).map((f) => [
+                      f.name,
+                      f.calories_kcal != null ? `${f.calories_kcal} kkal` : '—',
+                      `P ${f.protein_g ?? '—'}g · K ${f.carbs_g ?? '—'}g · L ${f.fat_g ?? '—'}g`,
+                    ])}
+                  />
+                  <ProviderAttribution>Sumber: AmbatuNourish</ProviderAttribution>
+                </>
+              ) : current.nutrition?.provider_status &&
+                current.nutrition.provider_status !== 'available' ? (
+                <ServiceStatusNotice
+                  provider="AMBATUNOUTRISH"
+                  status={current.nutrition.provider_status}
+                />
+              ) : null}
+              <SecondaryButton
+                title="Cari Produk & Fakta Gizi (AmbatuNourish)"
+                onPress={() => navigation.navigate(ROUTES.Nutrition)}
+              />
               {(current.activity?.guidance_notes || []).map((n, i) => (
                 <Text key={`a${i}`} style={styles.bodySmall}>
                   • {n}
@@ -406,6 +429,15 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                   • {g.name} ({g.address || 'Alamat belum tersedia'})
                 </Text>
               ))}
+              {!current.activity?.restricted_by_safety && (current.activity?.gyms || []).length > 0 ? (
+                <GymMapCard gyms={current.activity.gyms} userLocation={userLocation} />
+              ) : null}
+              {!current.activity?.restricted_by_safety ? (
+                <SecondaryButton
+                  title="Buka Peta & Direktori Gym Lengkap"
+                  onPress={() => navigation.navigate(ROUTES.Gyms)}
+                />
+              ) : null}
             </Card>
 
             <Card>

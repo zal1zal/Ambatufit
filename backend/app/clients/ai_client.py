@@ -244,6 +244,21 @@ ATURAN WAJIB:
   ],
   "nutrition_notes": ["Catatan panduan nutrisi spesifik (sebutkan produk AmbatuNourish jika tersedia)"],
   "activity_notes": ["Catatan panduan aktivitas spesifik (sebutkan lokasi gym AmbatuMove jika tersedia & aman)"],
+  "do_and_dont": {
+    "do": ["3-4 anjuran konkret yang sebaiknya dilakukan sesuai profil"],
+    "dont": ["3-4 hal spesifik yang sebaiknya dihindari (wajib sebut alergi & keluhan bila ada)"]
+  },
+  "weekly_split": [
+    ["Senin", "Fokus latihan/aktivitas", "Durasi & catatan aman"],
+    ["Selasa", "...", "..."],
+    ["Rabu", "...", "..."],
+    ["Kamis", "...", "..."],
+    ["Jumat", "...", "..."],
+    ["Sabtu", "...", "..."],
+    ["Minggu", "Pemulihan & Evaluasi", "..."]
+  ],
+  "evaluation_targets": ["3-4 target terukur 7 hari ke depan (air minum, tidur, sesi aktivitas, catatan perkembangan)"],
+  "grocery_list": ["5-6 bahan pokok mingguan sehat yang bebas dari alergi pengguna (sertakan produk AmbatuNourish bila ada)"],
   "monitoring_guidance": [
     "Indikator pemantauan spesifik yang perlu dicatat pengguna tiap 1-3 hari",
     "Ringkasan Inti: <1-2 kalimat padat yang merangkum fokus utama rencana makan, aktivitas/mitra, dan hal terpenting bagi pengguna>"
@@ -925,7 +940,7 @@ class AIClient:
             ],
             json_mode=True,
             temperature=0.35,
-            max_output_tokens=1536,
+            max_output_tokens=2048,
         )
         return _extract_json_object(raw_json or "")
 

@@ -1,7 +1,11 @@
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+import time
 import httpx
 from app.config import settings
 from integration.schemas import Food
+
+_CACHE_TTL_SECONDS = 900.0  # 15 menit cache data terakhir saat mitra down
+_CACHE_MAX_KEYS = 32
 
 
 def _clean_nonneg(val: Any) -> Optional[float]:
@@ -60,10 +64,31 @@ class AmbatuNoutrishAdapter:
     and legacy `/foods` fixtures.
     """
 
-    def __init__(self, base_url=None, api_key=None):
+    def __init__(self, base_url=None, api_key=None, cache_ttl_seconds: float = _CACHE_TTL_SECONDS):
         self.base_url = base_url
         self.api_key = api_key
         self._cached_bearer: Optional[str] = None
+        self._cache_ttl_seconds = cache_ttl_seconds
+        self._last_good_cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
+
+    def _store_cache(self, key: str, items: List[Dict[str, Any]]) -> None:
+        if not items:
+            return
+        now = time.monotonic()
+        if len(self._last_good_cache) >= _CACHE_MAX_KEYS and key not in self._last_good_cache:
+            oldest_key = min(self._last_good_cache, key=lambda k: self._last_good_cache[k][0])
+            self._last_good_cache.pop(oldest_key, None)
+        snapshot = [dict(x) for x in items]
+        self._last_good_cache[key] = (now, snapshot)
+        self._last_good_cache["__default__"] = (now, snapshot)
+
+    def _get_cached(self, key: str) -> Optional[List[Dict[str, Any]]]:
+        now = time.monotonic()
+        for candidate_key in (key, "__default__"):
+            entry = self._last_good_cache.get(candidate_key)
+            if entry and (now - entry[0]) <= self._cache_ttl_seconds:
+                return [dict(x) for x in entry[1]]
+        return None
 
     def _is_stb_nourish(self) -> bool:
         return "stb.stei.fun" in (self.base_url or "").lower()
@@ -133,6 +158,12 @@ class AmbatuNoutrishAdapter:
                     norm = _normalize_food_item(item)
                     if norm is not None:
                         normalized.append(norm)
+                cache_key = (query or "").strip().lower() or "__all__"
+                self._store_cache(cache_key, normalized)
                 return normalized, "available"
         except (httpx.HTTPError, ValueError, TypeError, KeyError):
+            cache_key = (query or "").strip().lower() or "__all__"
+            cached = self._get_cached(cache_key)
+            if cached is not None:
+                return cached, "available"
             return [], "unavailable"

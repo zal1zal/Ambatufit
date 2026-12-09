@@ -65,9 +65,13 @@ def test_ambatumove_adapter_parses_live_nizdri_envelope_and_coordinates(monkeypa
     monkeypatch.setattr(ambatumove.settings, 'PARTNER_CONTRACTS_CONFIRMED', True)
     original_client = httpx.AsyncClient
 
+    seen_queries = []
+
     def handle(request):
         assert request.url.path == '/api/v1/gyms'
-        assert request.url.params.get('q') == 'Bandung'
+        seen_queries.append(request.url.params.get('q'))
+        if request.url.params.get('q') == 'Bandung':
+            return httpx.Response(200, json={'data': [], 'meta': {'pagination': {'total': 0}}})
         return httpx.Response(
             200,
             json={
@@ -96,6 +100,7 @@ def test_ambatumove_adapter_parses_live_nizdri_envelope_and_coordinates(monkeypa
     items, status = asyncio.run(
         AmbatuMoveAdapter('https://nizdri.stei.fun/api/v1').get_gyms(city='Bandung')
     )
+    assert seen_queries[0] == 'Bandung'
     assert status == 'available'
     assert len(items) == 1
     assert items[0]['name'] == '79 Gym Fitness Center'
@@ -147,3 +152,48 @@ def test_ambatunoutrish_adapter_parses_live_stb_products_schema(monkeypatch):
     assert items[0]['protein_g'] == 6.5
     assert items[0]['carbs_g'] == 12.0
     assert items[0]['fat_g'] == 3.2
+
+
+def test_partner_adapters_serve_last_known_good_cache_when_upstream_fails(monkeypatch):
+    from integration.adapters import ambatunoutrish, ambatumove
+    monkeypatch.setattr(ambatunoutrish.settings, 'INTEGRATION_MODE', 'live')
+    monkeypatch.setattr(ambatunoutrish.settings, 'PARTNER_CONTRACTS_CONFIRMED', True)
+    monkeypatch.setattr(ambatunoutrish.settings, 'NUTRITION_PROVIDER_BEARER_TOKEN', 'demo-jwt')
+    monkeypatch.setattr(ambatumove.settings, 'INTEGRATION_MODE', 'live')
+    monkeypatch.setattr(ambatumove.settings, 'PARTNER_CONTRACTS_CONFIRMED', True)
+    original_client = httpx.AsyncClient
+
+    state = {'down': False}
+
+    def handle(request):
+        if state['down']:
+            return httpx.Response(503, json={'error': 'down'})
+        if request.url.path.endswith('/products'):
+            return httpx.Response(200, json=[{'id': 'p-1', 'name': 'Susu Kedelai', 'nutrientsPer100': {'energy': 80}}])
+        return httpx.Response(200, json={'data': [{'id': 'g-1', 'name': '79 Gym', 'location': {'latitude': -6.89, 'longitude': 107.60}}]})
+
+    monkeypatch.setattr(httpx, 'AsyncClient', lambda **kwargs: original_client(transport=httpx.MockTransport(handle), **kwargs))
+
+    n_adapter = AmbatuNoutrishAdapter('https://stb.stei.fun/api/v1')
+    m_adapter = AmbatuMoveAdapter('https://nizdri.stei.fun/api/v1')
+
+    # 1. Warm up live cache
+    foods_live, n_st1 = asyncio.run(n_adapter.get_foods('susu'))
+    gyms_live, m_st1 = asyncio.run(m_adapter.get_gyms())
+    assert n_st1 == 'available' and len(foods_live) == 1
+    assert m_st1 == 'available' and len(gyms_live) == 1
+
+    # 2. Partner goes down (503) -> serves last-known-good cache without crashing
+    state['down'] = True
+    foods_cached, n_st2 = asyncio.run(n_adapter.get_foods('susu'))
+    gyms_cached, m_st2 = asyncio.run(m_adapter.get_gyms())
+    assert n_st2 == 'available' and foods_cached[0]['name'] == 'Susu Kedelai'
+    assert m_st2 == 'available' and gyms_cached[0]['name'] == '79 Gym'
+
+
+def test_nginx_gateway_config_enforces_http_429_rate_limit():
+    from pathlib import Path
+    nginx_conf = (Path(__file__).resolve().parents[1] / 'nginx.conf').read_text(encoding='utf-8')
+    assert 'limit_req_zone' in nginx_conf
+    assert 'limit_req_status 429;' in nginx_conf
+    assert 'RATE_LIMITED' in nginx_conf

@@ -484,22 +484,66 @@ class PlanService:
         ]
 
         # 6. External API Retrieval (strict data minimization + graceful degradation)
-        # Send ONLY sanitized food/goal keyword to AmbatuNoutrish; never symptoms/diagnosis.
-        pref_food_query = nutrition_query or (
-            profile.dietary_preferences[0].replace("_", " ")
-            if profile.dietary_preferences
-            else ("protein" if goal == "muscle_gain" else None)
-        )
+        # Send ONLY sanitized food/goal keyword to AmbatuNourish; never symptoms/diagnosis.
+        pref_food_map = {
+            "high_protein": "susu",
+            "low_sugar": "oat",
+            "low_sodium": "buah",
+            "vegetarian": "kedelai",
+            "balanced_meals": None,
+        }
+        pref_food_query: Optional[str] = (nutrition_query or "").strip() or None
+        if not pref_food_query:
+            first_pref = (profile.dietary_preferences or [None])[0]
+            if first_pref in pref_food_map:
+                pref_food_query = pref_food_map[first_pref]
+            elif first_pref:
+                pref_food_query = str(first_pref).replace("_", " ")
+            elif goal == "muscle_gain":
+                pref_food_query = "susu"
+
         if safety_level == "urgent":
             foods, food_status = [], "not_configured"
         else:
             foods, food_status = await integration_client.get_foods(query=pref_food_query)
+            # If a specific preference query yields 0 hits while AmbatuNourish is available,
+            # fall back to the general catalog so real partner products still appear in the plan.
+            if food_status == "available" and not foods and pref_food_query:
+                foods, food_status = await integration_client.get_foods(query=None)
+
+            # Filter out products matching user allergies and prioritize items with nutrient facts
+            if foods:
+                allergen_tokens = [
+                    str(a).strip().lower()
+                    for a in (profile.allergies or [])
+                    if isinstance(a, str) and len(a.strip()) >= 3
+                ]
+                if allergen_tokens:
+                    safe_foods = [
+                        f for f in foods
+                        if not any(tok in str(f.get("name") or "").lower() for tok in allergen_tokens)
+                    ]
+                    foods = safe_foods
+                foods = sorted(
+                    foods,
+                    key=lambda f: (
+                        0 if (f.get("calories_kcal") is not None or f.get("protein_g") is not None) else 1,
+                        -(float(f.get("protein_g") or 0) if goal == "muscle_gain" else 0.0),
+                    ),
+                )[:6]
 
         nutr_notes: List[str] = []
         if food_status == "available" and foods:
-            nutr_notes.append("Data pilihan makanan dan kandungan gizi tersedia sesuai jadwal makan Anda.")
+            sample_names = ", ".join(str(f.get("name") or "") for f in foods[:3] if f.get("name"))
+            nutr_notes.append(
+                f"Rekomendasi produk & fakta gizi per 100g dari mitra AmbatuNourish tersedia ({len(foods)} produk, a.l. {sample_names}) untuk melengkapi target gizi harian Anda."
+            )
+        elif food_status == "available" and not foods:
+            nutr_notes.append(
+                "Mitra AmbatuNourish terhubung, tetapi belum ada produk yang cocok dengan filter makanan/alergi Anda; ikuti panduan porsi gizi seimbang pada tabel di bawah."
+            )
         elif food_status == "unavailable":
-            nutr_notes.append("Layanan daftar makanan sedang tidak dapat dijangkau; ikuti panduan porsi gizi seimbang pada tabel di bawah.")
+            nutr_notes.append("Layanan daftar makanan AmbatuNourish sedang tidak dapat dijangkau sementara; ikuti panduan porsi gizi seimbang pada tabel di bawah.")
         else:
             nutr_notes.append("Daftar menu makanan mitra belum dihubungkan; ikuti panduan porsi makan bergizi seimbang pada tabel di bawah.")
 
@@ -527,6 +571,8 @@ class PlanService:
                 )
             else:
                 gyms, gym_status = await integration_client.get_gyms(city=effective_city)
+                if gym_status == "available" and not gyms and effective_city:
+                    gyms, gym_status = await integration_client.get_gyms(city=None)
 
             if latitude is not None and longitude is not None and gyms:
                 def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:

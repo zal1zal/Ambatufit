@@ -1,12 +1,50 @@
 # AmbatuFit
 
-Platform kesehatan personal berbantuan AI dengan arsitektur microservice (Core API di STB + layanan AI & integrasi off-STB + aplikasi mobile Expo).
+Platform kesehatan personal berbantuan AI dengan arsitektur microservice (**Core API di STB** + **Off-STB Integration & AI Service** + **Aplikasi Mobile Expo React Native**).
+
+---
+
+## Arsitektur Sistem & Alur Request
+
+### 1. Alur Request End-to-End (STB)
+```text
+Aplikasi Mobile (Expo) / Aplikasi Mitra
+   ↓ HTTPS (https://ambatufit.stei.fun/api/v1/...)
+Cloudflare Tunnel (cloudflared)
+   ↓ http://localhost:80
+Nginx Gateway (backend/nginx.conf — rate limit 15r/s, burst=20, HTTP 429 JSON, security headers)
+   ↓ http://core-service:8000
+AmbatuFit Core API (FastAPI — validasi JWT Bearer / X-API-Key, domain service & safety gate)
+   ↓ SQLAlchemy
+SQLite Persistent Volume (/data/ambatufit.db)
+```
+
+### 2. Batas Sumber Daya STB (`backend/docker-compose.yml`)
+- `core-service`: `mem_limit: 256m`, `cpus: 0.50`, `restart: unless-stopped`, `healthcheck` ke `/health`.
+- `gateway` (`nginx:1.28-alpine`): `mem_limit: 64m`, `cpus: 0.15`, `restart: unless-stopped`.
+- `tunnel` (`cloudflared`, opsional `--profile tunnel`): `mem_limit: 96m`, `cpus: 0.15`, `restart: unless-stopped`.
+- **Alasan Off-STB untuk Layanan Integrasi**: `backend/integration/server.py` (port `8200`) dan layanan AI tidak di-deploy di STB karena keterbatasan RAM/CPU STB (`256MB / 0.5 CPU`) serta aturan tugas agar layanan integrasi berjalan terpisah (di laptop/VM/server off-STB).
+
+### 3. Bounded Context & Integrasi Lintas Kelompok (≥2 Mitra)
+- **Bounded Context Internal** (`backend/app/contexts/`):
+  - `personal_health_intelligence` (**Core Subdomain**): penilaian gejala & *deterministic red-flag safety gate*, rencana kesehatan personal (BMR/TDEE, jadwal anti-konflik, pemulihan), keamanan obat OTC & cek barcode/NIE BPOM, dan pemantauan harian *closed-loop*.
+  - `consultation_booking` (**Supporting Subdomain**): direktori dokter/ahli gizi, slot, pemesanan konsultasi, dan ringkasan pra-konsultasi berbasis *consent*.
+  - `identity_access` (**Generic Subdomain**): autentikasi JWT (`user`/`professional`), token revocation, dan manajemen API key mitra (`X-API-Key`).
+- **Pola Relasi Integrasi**:
+  - **Anti-Corruption Layer (ACL)** di `backend/integration/adapters/`:
+    - **AmbatuNourish** (`https://stb.stei.fun/api/v1/products`, auto-login Bearer token via akun integrasi): dipakai nyata di pencarian nutrisi, peringatan alergi profil, dan rekomendasi menu pada Rencana Personal.
+    - **AmbatuMove** (`https://nizdri.stei.fun/api/v1/gyms`, filter kota/alamat & koordinat GPS): dipakai nyata di direktori & peta interaktif (`GymMapCard` dengan tile Esri/OpenStreetMap) serta rekomendasi gym aman pada Rencana Personal.
+  - **Customer–Supplier / Published Language** di `/api/v1/partner/*`: menyediakan direktori profesional, slot, booking konsultasi, rekomendasi aktivitas ber-*safety gate*, dan *injury check* untuk AmbatuNourish & AmbatuMove.
+- **Ketahanan Gangguan (*Resilience*)**:
+  - Timeout ketat (`INTEGRATION_TIMEOUT_SECONDS=12` di adapter, `8000ms` di `ApiService.js`).
+  - **Cache data terakhir (*last-known-good cache*, TTL 15 menit)** di `AmbatuNoutrishAdapter` dan `AmbatuMoveAdapter`: bila API mitra tiba-tiba down/timeout saat demo, layanan tetap menyajikan data valid terakhir tanpa *crash*; bila belum ada cache (*cold start*), sistem mengembalikan `provider_status: "unavailable"` secara jujur + pesan jelas di UI (`ServiceStatusNotice`) tanpa mengarang data palsu.
+  - Pencabutan API key per kelompok cukup menghapus entri kelompok terkait dari `PARTNER_API_KEYS` di `.env` lalu restart `core-service` tanpa memengaruhi kelompok lain (permintaan dari key yang dicabut otomatis mendapat `401 Unauthorized`).
 
 ---
 
 ## API yang Dapat Diberikan ke Kelompok Lain
 
-Berikut adalah daftar endpoint yang tersedia pada **AmbatuFit Core API** (`/api/v1`) untuk dikonsumsi oleh kelompok/aplikasi partner (misalnya **AmbatuNoutrish** dan **ambatomove**).
+Berikut adalah daftar endpoint yang tersedia pada **AmbatuFit Core API** (`/api/v1`) untuk dikonsumsi oleh kelompok/aplikasi partner (**AmbatuNourish** dan **AmbatuMove**).
 
 ### 1. Partner API (Server-to-Server, Direkomendasikan untuk Kelompok Lain)
 
@@ -14,9 +52,9 @@ Endpoint khusus integrasi lintas kelompok yang diautentikasi menggunakan header 
 
 - **Autentikasi**: Header `X-API-Key: <partner_api_key>`
   - Dikonfigurasi pada server melalui environment variable `PARTNER_API_KEYS` (format: `"provider_id:api_key,provider_id2:api_key2"`).
-  - Nilai default development di `backend/app/config.py`: `ambatunoutrish:noutrish-sec-key-123,ambatomove:move-sec-key-456` *(ganti pada environment production)*.
+  - Nilai default development di `backend/app/config.py`: `ambatunoutrish:noutrish-sec-key-123,ambatumove:move-sec-key-456` *(ganti pada environment production)*.
 - **Routing Gateway STB & Cloudflare Tunnel**:
-  - `https://ambatufit.stei.fun/api/*` diteruskan ke `http://localhost:80` (Nginx gateway `backend/nginx.conf`, rate limit `15r/s`, `burst=20`).
+  - `https://ambatufit.stei.fun/api/*` diteruskan ke `http://localhost:80` (Nginx gateway `backend/nginx.conf`, rate limit `15r/s`, `burst=20`, mengembalikan HTTP `429` JSON saat melebihi kuota).
   - `https://ambatufit.stei.fun` (root) mengarah ke `https://localhost:1122` (aaPanel).
   - Endpoint health & dokumentasi yang dapat diakses via prefix `/api`: `/api/health`, `/api/v1/health`, `/api/docs`, `/api/redoc`, dan `/api/openapi.json` (selain `/health`, `/docs`, `/redoc`, `/openapi.json` pada akses lokal/langsung).
 
@@ -171,9 +209,9 @@ Jika kelompok lain juga perlu berintegrasi dengan alur pengguna AmbatuFit (mengg
 
 ---
 
-### 4. Format Error Standar & Kontrak OpenAPI
+### 4. Format Error Standar, Kode Status & Kontrak OpenAPI
 
-Semua error dari Core API dikembalikan dalam format envelope seragam:
+Semua error dari Core API maupun Nginx Gateway dikembalikan dalam format envelope seragam:
 
 ```json
 {
@@ -185,15 +223,57 @@ Semua error dari Core API dikembalikan dalam format envelope seragam:
 }
 ```
 
+| Kode HTTP | Kode Error | Kondisi & Penanganan di Aplikasi Mobile |
+| :--- | :--- | :--- |
+| `401` | `UNAUTHORIZED` | JWT kedaluwarsa / `X-API-Key` salah atau sudah dicabut → aplikasi membersihkan sesi dan menampilkan `"Sesi Anda berakhir. Silakan masuk kembali."` |
+| `403` | `FORBIDDEN` | Peran tidak sesuai atau *consent* berbagi asesmen belum aktif. |
+| `409` | `CONFLICT` | Slot jadwal konsultasi sudah dipesan pengguna lain. |
+| `422` | `VALIDATION_ERROR` | Format masukan/parameter tidak valid. |
+| `429` | `RATE_LIMITED` | Melebihi batas `limit_req` Nginx Gateway (`15r/s, burst=20`, header `Retry-After: 5`) → aplikasi menampilkan `"Terlalu banyak permintaan. Coba lagi sebentar."` |
+| `503` | `SERVICE_UNAVAILABLE` | Layanan/upstream sedang gangguan sementara → aplikasi menampilkan tombol `Coba lagi` tanpa *crash*. |
+
 - Kontrak OpenAPI lengkap Core API (`v1.0.0`) tersedia di [`backend/contracts/openapi.json`](backend/contracts/openapi.json).
 - Saat menjalankan backend secara lokal (`uvicorn app.main:app --port 8000`), dokumentasi interaktif tersedia di `/docs` (Swagger UI) dan `/redoc`.
+
+---
+
+## Cara Menjalankan & Akun Demo
+
+### 1. Deployment STB (Docker Compose)
+```bash
+cd backend
+docker compose up -d --build
+docker compose exec core-service python scripts/seed_demo.py
+```
+
+### 2. Menjalankan Lokal (3 Terminal)
+```powershell
+# Terminal 1 — Core API (port 8000)
+cd backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+# Terminal 2 — Off-STB Integration Service (port 8200)
+cd backend
+.\.venv\Scripts\python.exe -m uvicorn integration.server:app --reload --host 0.0.0.0 --port 8200
+
+# Terminal 3 — Aplikasi Mobile (Expo)
+cd frontend
+npx expo start -c
+```
+
+### 3. Akun Demo (`backend/scripts/seed_demo.py`)
+| Peran | Email | Password |
+| :--- | :--- | :--- |
+| Pengguna (`user`) | `pengguna.demo@ambatufit.local` | `DemoPass123!` |
+| Dokter (`professional`) | `dr.budi.santoso@ambatufit.local` | `DoctorPass123!` |
+| Ahli Gizi (`professional`) | `siti.aminah.sgz@ambatufit.local` | `DietitianPass123!` |
 
 ---
 
 ### Catatan Layanan Internal / Off-STB
 
 Layanan berikut bersifat internal / off-STB dan **bukan** API publik untuk dikonsumsi kelompok lain:
-- **Off-STB Integration Service** (`backend/integration/server.py`, prefix `/integration/v1`): bertindak sebagai *adapter/aggregator* yang **mengonsumsi** API dari kelompok lain (`AmbatuNoutrish` & `ambatomove`), dilindungi `X-Service-Token` atau JWT Core.
+- **Off-STB Integration Service** (`backend/integration/server.py`, prefix `/integration/v1`): bertindak sebagai *adapter/aggregator* yang **mengonsumsi** API dari kelompok lain (**AmbatuNourish** & **AmbatuMove**), dilindungi `X-Service-Token` atau JWT Core.
 - **Off-STB AI Inference Service** (`backend/ai/server.py`, endpoint `POST /internal/v1/infer`): layanan inferensi ML internal untuk Core API, dilindungi `X-Service-Token`.
 
 ---

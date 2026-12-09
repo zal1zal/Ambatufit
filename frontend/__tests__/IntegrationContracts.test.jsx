@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { EvidenceInput } from '../src/components/UI';
+import { GymMapCard } from '../src/components/GymMapCard';
 import { HomeScreen, GuidanceScreen } from '../src/screens/AppScreens';
 import { ApiService } from '../src/services/ApiService';
 jest.mock('../src/services/ApiService', () => ({ ApiService: { guidance: { get: jest.fn() }, system: { capabilities: jest.fn() } } }));
@@ -58,4 +59,30 @@ test('home renders clear senior-friendly Indonesian carousel and shortcuts witho
   expect(view.getByText('Info Obat')).toBeTruthy();
   expect(view.getByText('Ringkasan hari ini')).toBeTruthy();
   expect(view.queryByText(/AI: TERSEDIA|SYS\.01/i)).toBeNull();
+});
+
+test('GymMapCard renders OpenStreetMap tiles, interactive pins, and zoom controls', () => {
+  const onSelect = jest.fn();
+  const gyms = [
+    {
+      id: 'gym-1',
+      name: '79 Gym Fitness Center',
+      address: 'Jl. Pelesiran No. 79, Bandung',
+      latitude: -6.8953791,
+      longitude: 107.6053138,
+    },
+    {
+      id: 'gym-2',
+      name: 'AJS Gym Fitness',
+      address: 'Jl. Bangbayang Selatan No. 35, Bandung',
+      latitude: -6.8819454,
+      longitude: 107.6168193,
+    },
+  ];
+  const view = render(<GymMapCard gyms={gyms} onSelect={onSelect} />);
+  expect(view.getByText(/2 lokasi fasilitas kebugaran terpetakan/)).toBeTruthy();
+  expect(view.getByText(/OpenStreetMap/)).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '#2 AJS Gym Fitness' }));
+  expect(onSelect).toHaveBeenCalledWith('gym-2');
+  expect(view.getByText('Jl. Bangbayang Selatan No. 35, Bandung')).toBeTruthy();
 });

@@ -180,7 +180,24 @@ export function PartnerScreen({ navigation, route, type }) {
         />
       )}
       {!loading && !error && !items.length && data?.provider_status === 'available' && (
-        <Text style={styles.bodySmall}>Belum ada hasil yang sesuai.</Text>
+        <View style={{ gap: 8 }}>
+          <Text style={styles.bodySmall}>
+            {nutrition
+              ? 'Belum ada produk makanan yang sesuai dengan kata kunci tersebut.'
+              : 'Belum ada fasilitas gym mitra untuk filter lokasi tersebut.'}
+          </Text>
+          {!nutrition && (city || userLocation) ? (
+            <SecondaryButton
+              title="Tampilkan Semua Lokasi Gym Mitra"
+              onPress={() => {
+                setCity('');
+                setUserLocation(null);
+                setLocNote('');
+                load(query, '', null);
+              }}
+            />
+          ) : null}
+        </View>
       )}
       {!loading && !error && data?.provider_status !== 'available' && (
         <SecondaryButton title="Coba lagi" onPress={() => load()} />
