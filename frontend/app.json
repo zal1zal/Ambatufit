@@ -9,6 +9,7 @@
     "android": {
       "package": "id.ambatufit.app",
       "versionCode": 1,
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#182023"
       }

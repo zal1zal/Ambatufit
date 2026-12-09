@@ -35,7 +35,10 @@ class BookingResponse(BaseModel):
     created_at: datetime
     professional_name: Optional[str] = None
     starts_at: Optional[datetime] = None
+    ends_at: Optional[datetime] = None
     consent_id: Optional[str] = None
+    external_provider: Optional[str] = None
+    external_booking_id: Optional[str] = None
 
 
 class ConsentRequest(BaseModel):

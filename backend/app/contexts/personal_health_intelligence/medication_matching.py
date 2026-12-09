@@ -4,14 +4,16 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy.orm import Session
 
+from app.clients.ai_client import gemini_medication_client
 from app.config import RULES_DIR
-from app.db import Assessment, MedicationInformationMapping
+from app.db import Assessment, HealthProfile, MedicationInformationMapping
 from app.schemas.health import EvidenceEntry
 from app.schemas.medication import (
     MEDICATION_DISCLAIMER,
     MEDICATION_UNAVAILABLE_MESSAGE,
     MedicationInformationResponse,
 )
+from app.contexts.personal_health_intelligence.evidence_catalog import get_catalog_dict
 from app.contexts.personal_health_intelligence.medication_catalog import (
     list_approved_medications,
     parse_utc,
@@ -151,28 +153,49 @@ def get_medication_info_for_assessment(
             ):
                 matched_ids.append(med_id)
 
-    if not matched_ids or not approved_mappings:
+    matched_items = (
+        [catalog_by_id[mid] for mid in matched_ids if mid in catalog_by_id]
+        if approved_mappings
+        else []
+    )
+
+    if matched_items:
         return MedicationInformationResponse(
-            items=[],
-            total=0,
-            information_status="unavailable",
-            message=MEDICATION_UNAVAILABLE_MESSAGE,
+            items=matched_items,
+            total=len(matched_items),
+            information_status="available",
+            message=MEDICATION_DISCLAIMER,
         )
 
-    matched_items = [catalog_by_id[mid] for mid in matched_ids if mid in catalog_by_id]
-
-    if not matched_items:
-        return MedicationInformationResponse(
-            items=[],
-            total=0,
-            information_status="unavailable",
-            message=MEDICATION_UNAVAILABLE_MESSAGE,
+    # STB-safe lightweight Gemini API fallback (runs strictly after deterministic safety gate)
+    if gemini_medication_client.is_enabled():
+        catalog_dict = get_catalog_dict()
+        evidence_labels = [
+            catalog_dict[code].label_id if code in catalog_dict else code
+            for code in sorted(affirmative)
+        ]
+        profile = db.get(HealthProfile, user_id)
+        merged_conditions: List[str] = []
+        if profile:
+            merged_conditions.extend(profile.known_conditions or [])
+            merged_conditions.extend([f"alergi: {a}" for a in (profile.allergies or [])])
+        ai_result = gemini_medication_client.match_medications(
+            db,
+            evidence_labels=evidence_labels,
+            evidence_codes=sorted(affirmative),
+            notes=assessment.notes or "",
+            duration_days=assessment.duration_days or 1,
+            known_conditions=merged_conditions,
+            age_years=profile.age_years if profile else None,
+            now=ref_now,
         )
+        if ai_result is not None:
+            return ai_result
 
     return MedicationInformationResponse(
-        items=matched_items,
-        total=len(matched_items),
-        information_status="available",
-        message=MEDICATION_DISCLAIMER,
+        items=[],
+        total=0,
+        information_status="unavailable",
+        message=MEDICATION_UNAVAILABLE_MESSAGE,
     )
 

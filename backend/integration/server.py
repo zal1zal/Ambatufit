@@ -12,7 +12,16 @@ from integration.adapters.ambatunoutrish import AmbatuNoutrishAdapter
 from integration.adapters.ambatumove import AmbatuMoveAdapter
 from integration.schemas import FoodList, GymList, ProviderStatus
 
-app = FastAPI(title='AmbatuFit Off-STB Integration Service', version='1.0.0')
+app = FastAPI(
+    title='AmbatuFit Off-STB Integration Service',
+    description=(
+        'Adapter & aggregator resmi AmbatuFit untuk integrasi live ke **AmbatuNourish** '
+        '(`https://stb.stei.fun/api/v1/products` via auto-login akun integrasi Bearer token) '
+        'dan **AmbatuMove** (`https://nizdri.stei.fun/api/v1/gyms` dengan pencarian kota & koordinat GPS). '
+        'Menggunakan JWT sesi Core API AmbatuFit atau `X-Service-Token` tanpa mengekspos kredensial mitra ke klien mobile.'
+    ),
+    version='1.0.0',
+)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_methods=['GET'], allow_headers=['Authorization', 'X-Service-Token', 'X-Request-ID'], expose_headers=['X-Request-ID'])
 
 noutrish_adapter = AmbatuNoutrishAdapter(settings.NUTRITION_PROVIDER_BASE_URL, settings.NUTRITION_PROVIDER_API_KEY)
@@ -66,6 +75,16 @@ async def get_nutrition_foods(query: str | None = Query(None, max_length=200)):
 
 
 @app.get('/integration/v1/fitness/gyms', response_model=GymList, dependencies=[Depends(authorize)])
-async def get_fitness_gyms(city: str | None = Query(None, max_length=200)):
-    items, provider_status = await ambatumove_adapter.get_gyms(city)
+async def get_fitness_gyms(
+    city: str | None = Query(None, max_length=200),
+    latitude: float | None = Query(None, ge=-90, le=90),
+    longitude: float | None = Query(None, ge=-180, le=180),
+    radius_km: float | None = Query(None, gt=0, le=100),
+):
+    items, provider_status = await ambatumove_adapter.get_gyms(
+        city,
+        latitude=latitude,
+        longitude=longitude,
+        radius_km=radius_km,
+    )
     return {'items': items, 'total': len(items), 'provider_status': provider_status}

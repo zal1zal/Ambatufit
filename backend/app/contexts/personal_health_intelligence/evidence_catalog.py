@@ -27,7 +27,6 @@ def _build_options(spec: dict) -> Optional[List[EvidenceCatalogOption]]:
         options.append(EvidenceCatalogOption(value=raw_val, label_id=label))
     return options
 
-
 @lru_cache(maxsize=1)
 def _load_catalog_with_aliases(
     path: Path = DDXPLUS_EVIDENCE_FILE,

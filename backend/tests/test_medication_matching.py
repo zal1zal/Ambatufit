@@ -115,3 +115,99 @@ def test_b_m05_cross_user_assessment_medication_read_denied(client, db_session, 
     )
     assert denied.status_code == 404
     assert denied.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_gemini_otc_matching_filters_rx_and_uses_sqlite_cache(
+    client, db_session, demo_user_token, monkeypatch
+):
+    from app.clients.ai_client import gemini_medication_client
+    from app.db import MedicationMatchCache
+
+    headers = {"Authorization": f"Bearer {demo_user_token}"}
+    asm = client.post(
+        "/api/v1/assessments",
+        headers=headers,
+        json={
+            "evidence_entries": [{"evidence_code": "E_91", "value": True}],
+            "duration_days": 1,
+            "notes": "demam ringan dan pegal",
+        },
+    ).json()
+
+    call_count = {"n": 0}
+
+    class FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": json.dumps(
+                                        {
+                                            "status": "available",
+                                            "items": [
+                                                {
+                                                    "id": "ai-otc-parasetamol",
+                                                    "display_name": "Parasetamol 500 mg",
+                                                    "active_ingredient": "Parasetamol",
+                                                    "category": "obat_bebas",
+                                                    "general_indications": ["Meredakan demam ringan"],
+                                                    "warnings": ["Ikuti aturan pakai pada kemasan."],
+                                                    "contraindications": ["Gangguan fungsi hati berat."],
+                                                    "reference_title": "Cek Produk BPOM",
+                                                    "reference_url": "https://cekbpom.pom.go.id",
+                                                },
+                                                {
+                                                    "id": "ai-rx-blocked",
+                                                    "display_name": "Amoxicillin 500 mg",
+                                                    "active_ingredient": "Amoxicillin",
+                                                    "category": "obat_bebas",
+                                                    "general_indications": ["Infeksi"],
+                                                    "warnings": ["Harus diblokir."],
+                                                    "contraindications": ["Alergi penisilin."],
+                                                },
+                                            ],
+                                        }
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, *args, **kwargs):
+            call_count["n"] += 1
+            return FakeResp()
+
+    monkeypatch.setattr(gemini_medication_client, "is_enabled", lambda: True)
+    monkeypatch.setattr("app.clients.ai_client.httpx.Client", FakeClient)
+
+    res1 = client.get(f"/api/v1/assessments/{asm['id']}/medication-information", headers=headers)
+    assert res1.status_code == 200
+    body1 = res1.json()
+    assert body1["information_status"] == "available"
+    assert body1["total"] == 1
+    assert body1["items"][0]["display_name"] == "Parasetamol 500 mg"
+    assert call_count["n"] == 1
+    assert db_session.query(MedicationMatchCache).count() == 1
+
+    # Second call should hit SQLite cache with 0 additional HTTP calls
+    res2 = client.get(f"/api/v1/assessments/{asm['id']}/medication-information", headers=headers)
+    assert res2.status_code == 200
+    assert res2.json()["items"][0]["display_name"] == "Parasetamol 500 mg"
+    assert call_count["n"] == 1

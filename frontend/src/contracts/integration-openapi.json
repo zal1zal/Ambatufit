@@ -2,6 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AmbatuFit Off-STB Integration Service",
+    "description": "Adapter & aggregator resmi AmbatuFit untuk integrasi live ke **AmbatuNourish** (`https://stb.stei.fun/api/v1/products` via auto-login akun integrasi Bearer token) dan **AmbatuMove** (`https://nizdri.stei.fun/api/v1/gyms` dengan pencarian kota & koordinat GPS). Menggunakan JWT sesi Core API AmbatuFit atau `X-Service-Token` tanpa mengekspos kredensial mitra ke klien mobile.",
     "version": "1.0.0"
   },
   "paths": {
@@ -191,6 +192,60 @@
                 }
               ],
               "title": "City"
+            }
+          },
+          {
+            "name": "latitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Latitude"
+            }
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Longitude"
+            }
+          },
+          {
+            "name": "radius_km",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 100,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Radius Km"
             }
           },
           {

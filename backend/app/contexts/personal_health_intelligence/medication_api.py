@@ -11,7 +11,12 @@ from app.contexts.personal_health_intelligence.medication_catalog import (
 from app.contexts.personal_health_intelligence.medication_matching import (
     get_medication_info_for_assessment,
 )
-from app.schemas.medication import MedicationDetailDTO, MedicationInformationResponse
+from app.clients.ai_client import ai_client
+from app.schemas.medication import (
+    BarcodeLookupResponse,
+    MedicationDetailDTO,
+    MedicationInformationResponse,
+)
 
 router = APIRouter(tags=["Personal Health Intelligence Context"])
 
@@ -26,6 +31,15 @@ def list_medications(
     db: Session = Depends(get_db),
 ):
     return search_medications(db, query=query, indication=indication, limit=limit, offset=offset)
+
+
+@router.get("/medications/barcode-lookup", response_model=BarcodeLookupResponse)
+async def lookup_medication_barcode(
+    code: str = Query(..., min_length=2, max_length=80),
+    current_user: User = Depends(require_role("user")),
+    db: Session = Depends(get_db),
+):
+    return await ai_client.lookup_barcode_or_nie(db=db, raw_code=code)
 
 
 @router.get("/medications/{id}", response_model=MedicationDetailDTO)

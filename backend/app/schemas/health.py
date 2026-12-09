@@ -9,6 +9,17 @@ class HealthProfileDTO(BaseModel):
     display_name: Optional[str] = Field(default=None, max_length=128)
     age_years: Optional[int] = Field(default=None, ge=0, le=130, strict=True)
     sex_for_model: Literal['M', 'F', 'unknown'] = "unknown"
+    height_cm: Optional[int] = Field(default=None, ge=50, le=260)
+    weight_kg: Optional[float] = Field(default=None, ge=10, le=350)
+    city: Optional[str] = Field(default=None, max_length=120)
+    daily_activity_level: Optional[Literal['sedentary', 'lightly_active', 'moderately_active', 'very_active']] = None
+    preferred_intensity: Optional[Literal['low', 'moderate', 'vigorous']] = None
+    busy_hours: Optional[str] = Field(default=None, max_length=160)
+    preferred_workout_time: Optional[Literal['morning', 'afternoon', 'evening', 'weekend_focus']] = None
+    sleep_window: Optional[str] = Field(default=None, max_length=64)
+    allergies: List[str] = Field(default_factory=list)
+    personal_notes: Optional[str] = Field(default=None, max_length=1500)
+    onboarding_completed: bool = False
     health_goal: Literal['general_wellbeing', 'balanced_nutrition', 'active_lifestyle', 'muscle_gain'] = "general_wellbeing"
     dietary_preferences: List[str] = Field(default_factory=list)
     activity_preferences: List[str] = Field(default_factory=list)

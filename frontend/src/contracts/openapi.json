@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AmbatuFit STB Microservice",
-    "description": "Core backend service for AmbatuFit AI-assisted personal health platform. Deployed on STB.",
+    "description": "API backend untuk **AmbatuFit** (penilaian awal gejala berbasis AI & *red-flag screening*, rencana kesehatan personal berbasis profil/kesibukan & BMR-TDEE, pemantauan perkembangan harian *closed-loop*, informasi keamanan obat OTC & cek barcode/NIE BPOM, konsultasi profesional berbasis *consent*, serta integrasi dua arah lintas aplikasi mitra).\n\n### Cara Mencoba di Halaman Ini\n\n1. Jalankan `POST /api/v1/auth/register` atau `POST /api/v1/auth/login` lalu salin nilai `access_token` dari respons.\n2. Klik tombol **Authorize** di kanan atas, tempel token pada `HTTPBearer` (untuk endpoint pengguna/profesional) atau masukkan API key pada `APIKeyHeader` (`X-API-Key`, untuk endpoint `/api/v1/partner/*`), lalu klik **Authorize**.\n3. Semua endpoint yang sesuai peran sekarang bisa langsung dicoba lewat tombol **Try it out**.\n\n### Ringkasan Akses & Integrasi\n\n- **Autentikasi Mandiri & Profil Personal**: Daftar, masuk, serta pengelolaan data personal (usia, tinggi/berat & IMT, alergi, kota, jam sibuk, waktu olahraga, jam tidur, dan catatan personal) berjalan langsung di Core API AmbatuFit (`Authorization: Bearer <access_token>`).\n- **AmbatuNourish (`https://stb.stei.fun/api/v1` — Terhubung Live)**: Layanan integrasi AmbatuFit (`/integration/v1/nutrition/foods`) melakukan autentikasi akun integrasi server-to-server (`POST /auth/login` → cache `Bearer <token>`) untuk menarik katalog produk & fakta gizi per 100g (`GET /products` + fallback *discovery* Open Food Facts) guna menyusun rencana makan personal & peringatan alergi — tanpa mengekspos kredensial mitra ke sisi mobile dan tanpa mengirim data keluhan medis ke mitra. Sebaliknya, AmbatuNourish juga dapat menautkan akun pengguna ke AmbatuFit untuk menarik target gizi, memantau konsumsi, dan menawarkan booking ahli gizi.\n- **AmbatuMove (`https://nizdri.stei.fun/api/v1` — Terhubung Live)**: Layanan integrasi (`/integration/v1/fitness/gyms`) menarik direktori & koordinat lokasi gym (`GET /gyms` berbasis kota maupun GPS `latitude`/`longitude`/`radius_km` terdekat) untuk peta fasilitas kebugaran dan jadwal olahraga aman (otomatis ditunda bila *safety gate* mendeteksi cedera/tanda bahaya).\n- **Partner API AmbatuFit (`/api/v1/partner/*`)**: Menyediakan direktori dokter & ahli gizi, slot jadwal, pemesanan konsultasi atas nama pengguna mitra, rekomendasi aktivitas fisik ber-*safety gate*, serta *injury check* menggunakan header `X-API-Key`.\n- **Konsultasi & Ringkasan Pra-Konsultasi**: Slot & reservasi mendukung jadwal eksternal (Cal.com) dengan fallback internal, sedangkan `GET /api/v1/professional/bookings/{id}/shared-assessment` tetap dikelola internal dan hanya dapat dibuka profesional dengan *consent* aktif.\n- **AI Ringan Ramah STB, Obat OTC & Barcode**: Tanya Asisten (dengan pembatas topik ketat), Cek Gejala, Rencana Personal, Pencocokan Obat OTC (`obat_bebas` & `obat_bebas_terbatas`), serta `GET /api/v1/medications/barcode-lookup` (OpenFacts + GS1 + NIE BPOM) diproses melewati *deterministic safety gate* lebih dulu dengan cache SQLite yang hemat resource STB.\n- **Format Error Standar**: `{ \"error\": { \"code\": \"<KODE_ERROR>\", \"message\": \"<pesan>\", \"request_id\": \"req-...\" } }`.",
     "version": "1.0.0"
   },
   "paths": {
@@ -872,6 +872,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MedicationInformationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/medications/barcode-lookup": {
+      "get": {
+        "tags": [
+          "Personal Health Intelligence Context"
+        ],
+        "summary": "Lookup Medication Barcode",
+        "operationId": "lookup_medication_barcode_api_v1_medications_barcode_lookup_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 80,
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BarcodeLookupResponse"
                 }
               }
             }
@@ -2473,6 +2522,69 @@
         ],
         "title": "AssessmentResponse"
       },
+      "BarcodeLookupResponse": {
+        "properties": {
+          "found": {
+            "type": "boolean",
+            "title": "Found",
+            "default": false
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "nie": {
+            "type": "string",
+            "title": "Nie",
+            "default": "—"
+          },
+          "barcode": {
+            "type": "string",
+            "title": "Barcode",
+            "default": "—"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name",
+            "default": "—"
+          },
+          "active_ingredients": {
+            "type": "string",
+            "title": "Active Ingredients",
+            "default": "—"
+          },
+          "category_label": {
+            "type": "string",
+            "title": "Category Label",
+            "default": "—"
+          },
+          "gs1_origin": {
+            "type": "string",
+            "title": "Gs1 Origin",
+            "default": "—"
+          },
+          "safety_note": {
+            "type": "string",
+            "title": "Safety Note",
+            "default": ""
+          },
+          "matched_query": {
+            "type": "string",
+            "title": "Matched Query",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "status"
+        ],
+        "title": "BarcodeLookupResponse"
+      },
       "BookingRequest": {
         "properties": {
           "professional_id": {
@@ -2559,6 +2671,18 @@
             ],
             "title": "Starts At"
           },
+          "ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
           "consent_id": {
             "anyOf": [
               {
@@ -2569,6 +2693,28 @@
               }
             ],
             "title": "Consent Id"
+          },
+          "external_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Provider"
+          },
+          "external_booking_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Booking Id"
           }
         },
         "type": "object",
@@ -3462,6 +3608,142 @@
             ],
             "title": "Sex For Model",
             "default": "unknown"
+          },
+          "height_cm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 260.0,
+                "minimum": 50.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Cm"
+          },
+          "weight_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 350.0,
+                "minimum": 10.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Kg"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "daily_activity_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "sedentary",
+                  "lightly_active",
+                  "moderately_active",
+                  "very_active"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Activity Level"
+          },
+          "preferred_intensity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "moderate",
+                  "vigorous"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Intensity"
+          },
+          "busy_hours": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Busy Hours"
+          },
+          "preferred_workout_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "morning",
+                  "afternoon",
+                  "evening",
+                  "weekend_focus"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Workout Time"
+          },
+          "sleep_window": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sleep Window"
+          },
+          "allergies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allergies"
+          },
+          "personal_notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personal Notes"
+          },
+          "onboarding_completed": {
+            "type": "boolean",
+            "title": "Onboarding Completed",
+            "default": false
           },
           "health_goal": {
             "type": "string",
@@ -5047,6 +5329,45 @@
             ],
             "title": "City"
           },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "radius_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Radius Km"
+          },
           "plan_duration_choice": {
             "anyOf": [
               {
@@ -5135,6 +5456,45 @@
               }
             ],
             "title": "City"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "radius_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Radius Km"
           }
         },
         "type": "object",

@@ -4,9 +4,13 @@ import { assets } from '../src/theme/assets';
 
 test('uses Figma v2 colors and accessible hit target', () => {
   expect(tokens.color.primary).toBe('#F2DF3A');
+  expect(tokens.color.primaryStrong).toBe('#D3BE28');
+  expect(tokens.color.accent).toBe('#167481');
   expect(tokens.color.surfaceDark).toBe('#182023');
   expect(tokens.color.background).toBe('#F4F5F1');
   expect(tokens.color.danger).toBe('#B42318');
+  expect(tokens.borderWidth.hairline).toBe(1);
+  expect(tokens.elevation.none).toBe(0);
   expect(tokens.layout.touchTargetMin).toBeGreaterThanOrEqual(44);
 });
 
@@ -18,7 +22,10 @@ test('typography mirror matches Guide 03 Type/* specifications', () => {
   expect(typography['Type/Body'].fontSize).toBe(16);
   expect(typography['Type/BodySmall'].fontSize).toBe(14);
   expect(typography['Type/Button'].fontSize).toBe(16);
+  expect(typography['Type/ActionLabel'].fontSize).toBe(17);
   expect(typography['Type/NavLabel'].fontSize).toBe(12);
+  expect(typography['Type/TabActive'].fontSize).toBe(14);
+  expect(typography['Type/TabInactive'].fontSize).toBe(14);
   expect(typography['Type/TechnicalLabel'].fontSize).toBe(12);
   expect(typography['Type/MicroLabel'].fontSize).toBe(11);
   expect(typography['Type/Metric'].fontSize).toBe(38);

@@ -39,25 +39,37 @@ const icons = {
   Progress: IconProgress,
   Profile: IconProfile,
 };
+const flexWeights = {
+  Home: 1,
+  SymptomAssessment: 1.15,
+  Guidance: 1,
+  Progress: 1.35,
+  Profile: 0.95,
+};
 export function TabBar({ state, descriptors: _descriptors, navigation }) {
   const inset = useSafeAreaInsets();
   return (
     <View
       style={{
-        height: 96 + inset.bottom,
+        minHeight: Math.max(96, 76 + inset.bottom + 13),
         flexDirection: 'row',
+        alignItems: 'center',
         backgroundColor: tokens.color.surface,
         borderTopColor: tokens.color.border,
         borderTopWidth: 1,
         paddingTop: 5,
-        paddingBottom: 8 + inset.bottom,
+        paddingRight: 2,
+        paddingBottom: Math.max(8, inset.bottom),
+        paddingLeft: 2,
+        gap: 0,
+        elevation: 0,
       }}
     >
       {state.routes.map((route, index) => {
         const focused = state.index === index;
         const Icon = icons[route.name];
         return (
-          <View key={route.key} style={{ flex: 1, minWidth: 44 }}>
+          <View key={route.key} style={{ flex: flexWeights[route.name] || 1, minWidth: 44 }}>
             <BottomTabItem
               label={labels[route.name]}
               active={focused}

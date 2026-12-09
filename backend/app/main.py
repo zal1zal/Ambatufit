@@ -36,9 +36,29 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+API_DESCRIPTION = """
+API backend untuk **AmbatuFit** (penilaian awal gejala berbasis AI & *red-flag screening*, rencana kesehatan personal berbasis profil/kesibukan & BMR-TDEE, pemantauan perkembangan harian *closed-loop*, informasi keamanan obat OTC & cek barcode/NIE BPOM, konsultasi profesional berbasis *consent*, serta integrasi dua arah lintas aplikasi mitra).
+
+### Cara Mencoba di Halaman Ini
+
+1. Jalankan `POST /api/v1/auth/register` atau `POST /api/v1/auth/login` lalu salin nilai `access_token` dari respons.
+2. Klik tombol **Authorize** di kanan atas, tempel token pada `HTTPBearer` (untuk endpoint pengguna/profesional) atau masukkan API key pada `APIKeyHeader` (`X-API-Key`, untuk endpoint `/api/v1/partner/*`), lalu klik **Authorize**.
+3. Semua endpoint yang sesuai peran sekarang bisa langsung dicoba lewat tombol **Try it out**.
+
+### Ringkasan Akses & Integrasi
+
+- **Autentikasi Mandiri & Profil Personal**: Daftar, masuk, serta pengelolaan data personal (usia, tinggi/berat & IMT, alergi, kota, jam sibuk, waktu olahraga, jam tidur, dan catatan personal) berjalan langsung di Core API AmbatuFit (`Authorization: Bearer <access_token>`).
+- **AmbatuNourish (`https://stb.stei.fun/api/v1` — Terhubung Live)**: Layanan integrasi AmbatuFit (`/integration/v1/nutrition/foods`) melakukan autentikasi akun integrasi server-to-server (`POST /auth/login` → cache `Bearer <token>`) untuk menarik katalog produk & fakta gizi per 100g (`GET /products` + fallback *discovery* Open Food Facts) guna menyusun rencana makan personal & peringatan alergi — tanpa mengekspos kredensial mitra ke sisi mobile dan tanpa mengirim data keluhan medis ke mitra. Sebaliknya, AmbatuNourish juga dapat menautkan akun pengguna ke AmbatuFit untuk menarik target gizi, memantau konsumsi, dan menawarkan booking ahli gizi.
+- **AmbatuMove (`https://nizdri.stei.fun/api/v1` — Terhubung Live)**: Layanan integrasi (`/integration/v1/fitness/gyms`) menarik direktori & koordinat lokasi gym (`GET /gyms` berbasis kota maupun GPS `latitude`/`longitude`/`radius_km` terdekat) untuk peta fasilitas kebugaran dan jadwal olahraga aman (otomatis ditunda bila *safety gate* mendeteksi cedera/tanda bahaya).
+- **Partner API AmbatuFit (`/api/v1/partner/*`)**: Menyediakan direktori dokter & ahli gizi, slot jadwal, pemesanan konsultasi atas nama pengguna mitra, rekomendasi aktivitas fisik ber-*safety gate*, serta *injury check* menggunakan header `X-API-Key`.
+- **Konsultasi & Ringkasan Pra-Konsultasi**: Slot & reservasi mendukung jadwal eksternal (Cal.com) dengan fallback internal, sedangkan `GET /api/v1/professional/bookings/{id}/shared-assessment` tetap dikelola internal dan hanya dapat dibuka profesional dengan *consent* aktif.
+- **AI Ringan Ramah STB, Obat OTC & Barcode**: Tanya Asisten (dengan pembatas topik ketat), Cek Gejala, Rencana Personal, Pencocokan Obat OTC (`obat_bebas` & `obat_bebas_terbatas`), serta `GET /api/v1/medications/barcode-lookup` (OpenFacts + GS1 + NIE BPOM) diproses melewati *deterministic safety gate* lebih dulu dengan cache SQLite yang hemat resource STB.
+- **Format Error Standar**: `{ "error": { "code": "<KODE_ERROR>", "message": "<pesan>", "request_id": "req-..." } }`.
+""".strip()
+
 app = FastAPI(
     title="AmbatuFit STB Microservice",
-    description="Core backend service for AmbatuFit AI-assisted personal health platform. Deployed on STB.",
+    description=API_DESCRIPTION,
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",

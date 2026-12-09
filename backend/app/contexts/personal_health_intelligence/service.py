@@ -130,13 +130,23 @@ class HealthService:
         self.db = db
         self.repo = HealthRepository(db)
 
-    def get_profile(self, user_id: str) -> HealthProfileDTO:
-        profile = self.repo.get_or_create_profile(user_id)
+    def _profile_to_dto(self, profile) -> HealthProfileDTO:
         return HealthProfileDTO(
             user_id=profile.user_id,
             display_name=profile.display_name,
             age_years=profile.age_years,
             sex_for_model=profile.sex_for_model,
+            height_cm=profile.height_cm,
+            weight_kg=profile.weight_kg,
+            city=profile.city,
+            daily_activity_level=profile.daily_activity_level,
+            preferred_intensity=profile.preferred_intensity,
+            busy_hours=profile.busy_hours,
+            preferred_workout_time=profile.preferred_workout_time,
+            sleep_window=profile.sleep_window,
+            allergies=profile.allergies,
+            personal_notes=profile.personal_notes,
+            onboarding_completed=bool(profile.onboarding_completed),
             health_goal=profile.health_goal,
             dietary_preferences=profile.dietary_preferences,
             activity_preferences=profile.activity_preferences,
@@ -144,19 +154,13 @@ class HealthService:
             updated_at=profile.updated_at,
         )
 
+    def get_profile(self, user_id: str) -> HealthProfileDTO:
+        profile = self.repo.get_or_create_profile(user_id)
+        return self._profile_to_dto(profile)
+
     def update_profile(self, user_id: str, dto: HealthProfileDTO) -> HealthProfileDTO:
         profile = self.repo.update_profile(user_id, dto)
-        return HealthProfileDTO(
-            user_id=profile.user_id,
-            display_name=profile.display_name,
-            age_years=profile.age_years,
-            sex_for_model=profile.sex_for_model,
-            health_goal=profile.health_goal,
-            dietary_preferences=profile.dietary_preferences,
-            activity_preferences=profile.activity_preferences,
-            known_conditions=profile.known_conditions,
-            updated_at=profile.updated_at,
-        )
+        return self._profile_to_dto(profile)
 
     async def perform_assessment(self, user_id: str, req: AssessmentRequest) -> AssessmentResponse:
         """
@@ -213,6 +217,16 @@ class HealthService:
             recent_logs, _ = self.repo.list_monitoring_entries(user_id, limit=3, offset=0)
             profile_payload = {
                 "health_goal": profile.health_goal,
+                "height_cm": profile.height_cm,
+                "weight_kg": profile.weight_kg,
+                "city": profile.city,
+                "daily_activity_level": profile.daily_activity_level,
+                "preferred_intensity": profile.preferred_intensity,
+                "busy_hours": profile.busy_hours,
+                "preferred_workout_time": profile.preferred_workout_time,
+                "sleep_window": profile.sleep_window,
+                "allergies": profile.allergies,
+                "personal_notes": profile.personal_notes,
                 "dietary_preferences": profile.dietary_preferences,
                 "activity_preferences": profile.activity_preferences,
                 "known_conditions": profile.known_conditions,

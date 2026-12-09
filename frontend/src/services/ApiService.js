@@ -18,16 +18,36 @@ import {
   consentInputSchema, consentSchema, capabilitiesSchema, sharedAssessmentSchema,
   nutritionSchema, gymsSchema,
   diseaseSearchSchema, diseaseDetailSchema,
-  medicationProductSearchSchema, medicationProductSchema,
+  medicationProductSearchSchema, medicationProductSchema, knowledgeSourceSchema,
   conversationSchema, chatMessageSchema, chatTurnSchema,
   personalizedPlanSchema, progressSummarySchema,
+  ambatuMoveEnvelopeSchema, ambatuMoveFacilitySchema, ambatuMoveGymSchema,
+  nourishLinkStatusSchema, nourishPlanSchema, nourishConflictsSchema,
+  nourishDailyTargetsSchema, nourishDailySummarySchema, nourishPreferenceSchema,
+  nourishBookingOfferSchema, nourishProductSchema, nourishProductListSchema,
+  nourishProductAssessmentSchema, nourishMealAssessmentSchema,
+  nourishComparisonResponseSchema, nourishCompareInputSchema,
+  nourishFavoriteListSchema, nourishMealPlanListSchema,
 } from '../contracts/schemas';
+import { z } from 'zod';
 
-const DEFAULT_CORE_URL = 'http://192.168.3.107:8000/api/v1';
-const DEFAULT_INTEGRATION_URL = 'http://192.168.3.107:8200/integration/v1';
+const DEFAULT_CORE_URL = 'https://ambatufit.stei.fun/api/v1';
+const DEFAULT_INTEGRATION_URL = 'https://ambatufit.stei.fun/integration/v1';
+const DEFAULT_MOVE_URL = 'https://nizdri.stei.fun/api/v1';
+const DEFAULT_NOURISH_URL = 'https://stb.stei.fun/api/v1';
 
 const CORE = process.env.EXPO_PUBLIC_API_BASE_URL || DEFAULT_CORE_URL;
 const INTEGRATION = process.env.EXPO_PUBLIC_INTEGRATION_API_BASE_URL || DEFAULT_INTEGRATION_URL;
+const getMoveBase = () => process.env.EXPO_PUBLIC_MOVE_API_BASE_URL || DEFAULT_MOVE_URL;
+const getMoveApiKey = () => process.env.EXPO_PUBLIC_MOVE_API_KEY || '';
+const getNourishBase = () => {
+  const raw = process.env.EXPO_PUBLIC_NOURISH_API_BASE_URL;
+  if (raw === 'disabled') return '';
+  const target = (raw || DEFAULT_NOURISH_URL).trim();
+  if (!target) return '';
+  const cleaned = target.replace(/\/$/, '');
+  return cleaned.endsWith('/api/v1') ? cleaned : `${cleaned}/api/v1`;
+};
 const TIMEOUT = 10000;
 export function requireApiBaseUrls({ integration = false } = {}) {
   if (!validBase(CORE, '/api/v1')) throw new Error('EXPO_PUBLIC_API_BASE_URL must end in /api/v1');
@@ -53,6 +73,8 @@ async function request({
   method = 'GET',
   body,
   auth = true,
+  clearSessionOn401 = auth,
+  headers = {},
   timeout = TIMEOUT,
 }) {
   const controller = new AbortController();
@@ -66,6 +88,7 @@ async function request({
         Accept: 'application/json',
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(auth && token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -77,12 +100,13 @@ async function request({
     } catch {}
     if (!response.ok) {
       const envelope = data?.error || {};
-      if (response.status === 401) await AuthSession.clear();
+      if (response.status === 401 && clearSessionOn401) await AuthSession.clear();
       throw new ApiError({
         status: response.status,
-        code: envelope.code || `http_${response.status}`,
-        requestId: envelope.request_id || requestId,
-        message: envelope.message || 'Permintaan belum dapat diproses.',
+        code: envelope.code || data?.code || `http_${response.status}`,
+        requestId: envelope.request_id || data?.meta?.request_id || requestId,
+        message: envelope.message || data?.message || 'Permintaan belum dapat diproses.',
+        data: data?.data ?? envelope.data ?? data,
       });
     }
     return data;
@@ -100,6 +124,44 @@ async function request({
   }
 }
 const core = (path, method = 'GET', body) => request({ path, method, body });
+const move = (path) => {
+  const apiKey = getMoveApiKey();
+  return request({
+    base: getMoveBase(),
+    path,
+    auth: false,
+    headers: apiKey ? { 'X-API-Key': apiKey } : {},
+  });
+};
+let nourishMemoryToken = null;
+
+const nourish = async (path, method = 'GET', body, { auth = true, clearSessionOn401 = false } = {}) => {
+  const base = getNourishBase();
+  if (!base) {
+    throw new ApiError({
+      code: 'not_configured',
+      message: 'Layanan AmbatuNourish belum dikonfigurasi.',
+    });
+  }
+  const usingMemoryToken = Boolean(auth && nourishMemoryToken);
+  const extraHeaders = usingMemoryToken ? { Authorization: `Bearer ${nourishMemoryToken}` } : {};
+  try {
+    return await request({
+      base,
+      path,
+      method,
+      body,
+      auth: auth && !usingMemoryToken,
+      clearSessionOn401,
+      headers: extraHeaders,
+    });
+  } catch (err) {
+    if (err?.status === 401 && usingMemoryToken) {
+      nourishMemoryToken = null;
+    }
+    throw err;
+  }
+};
 const partner = async (path) => {
   try {
     return await request({ base: INTEGRATION, path, timeout: 8000 });
@@ -224,6 +286,7 @@ export const ApiService = {
         core(`/medications${qs({ query, indication, limit, offset })}`),
       ),
     get: (id) => checked(medicationDetailSchema, core(`/medications/${encodeURIComponent(id)}`)),
+    barcodeLookup: (code) => core(`/medications/barcode-lookup${qs({ code })}`),
     forAssessment: (assessmentId) =>
       checked(
         medicationInformationSchema,
@@ -254,7 +317,18 @@ export const ApiService = {
   },
   integration: {
     nutritionFoods: (query) => checked(nutritionSchema, partner(`/nutrition/foods${qs({ query })}`)),
-    fitnessGyms: (city) => checked(gymsSchema, partner(`/fitness/gyms${qs({ city })}`)),
+    fitnessGyms: (city, geo = {}) =>
+      checked(
+        gymsSchema,
+        partner(
+          `/fitness/gyms${qs({
+            city,
+            latitude: geo?.latitude,
+            longitude: geo?.longitude,
+            radius_km: geo?.radius_km,
+          })}`,
+        ),
+      ),
   },
   professional: {
     sharedAssessment: (id) =>
@@ -273,6 +347,10 @@ export const ApiService = {
       ),
     get: (id) =>
       checked(medicationProductSchema, core(`/knowledge/medications/${encodeURIComponent(id)}`)),
+    sources: () => checked(listSchema(knowledgeSourceSchema), core('/knowledge/sources')),
+  },
+  knowledge: {
+    sources: () => checked(listSchema(knowledgeSourceSchema), core('/knowledge/sources')),
   },
   conversations: {
     list: () => checked(listSchema(conversationSchema), core('/conversations')),
@@ -302,6 +380,106 @@ export const ApiService = {
   },
   progress: {
     summary: () => checked(progressSummarySchema, core('/progress/summary')),
+  },
+  move: {
+    facilities: () =>
+      checked(
+        ambatuMoveEnvelopeSchema(z.array(ambatuMoveFacilitySchema)),
+        move('/facilities'),
+      ),
+    gyms: ({
+      q,
+      latitude,
+      longitude,
+      radius_km,
+      facility,
+      equipment,
+      verification_status,
+      limit = 20,
+      offset = 0,
+    } = {}) =>
+      checked(
+        ambatuMoveEnvelopeSchema(z.array(ambatuMoveGymSchema)),
+        move(
+          `/gyms${qs({
+            q,
+            latitude,
+            longitude,
+            radius_km,
+            facility,
+            equipment,
+            verification_status,
+            limit,
+            offset,
+          })}`,
+        ),
+      ),
+    gymDetail: (gymId) =>
+      checked(
+        ambatuMoveEnvelopeSchema(ambatuMoveGymSchema),
+        move(`/gyms/${encodeURIComponent(gymId)}`),
+      ),
+    gymFacilities: (gymId) =>
+      checked(
+        ambatuMoveEnvelopeSchema(z.array(ambatuMoveFacilitySchema)),
+        move(`/gyms/${encodeURIComponent(gymId)}/facilities`),
+      ),
+  },
+  nourish: {
+    isConfigured: () => Boolean(getNourishBase()),
+    hasToken: () => Boolean(nourishMemoryToken),
+    clearToken: () => {
+      nourishMemoryToken = null;
+    },
+    login: async (email, password) => {
+      const data = await nourish('/auth/login', 'POST', { email, password }, { auth: false });
+      const tok = data?.access_token || data?.accessToken || data?.token || data?.data?.access_token || data?.data?.token;
+      if (tok) nourishMemoryToken = tok;
+      return data;
+    },
+    linkStatus: () => checked(nourishLinkStatusSchema, nourish('/auth/ambatufit')),
+    linkAccount: (payload = {}) =>
+      checked(nourishLinkStatusSchema, nourish('/auth/ambatufit/link', 'POST', payload)),
+    unlinkAccount: () => nourish('/auth/ambatufit/link', 'DELETE'),
+    nutritionPlan: async () => {
+      const res = await nourish('/nutrition-plan');
+      if (res === null) return null;
+      return validateResponse(nourishPlanSchema, res);
+    },
+    bookingOffer: () => checked(nourishBookingOfferSchema, nourish('/nutrition-plan/booking-offer')),
+    conflicts: () => checked(nourishConflictsSchema, nourish('/nutrition-plan/conflicts')),
+    dailyTargets: () => checked(nourishDailyTargetsSchema, nourish('/consumption/daily-targets')),
+    dailySummary: (date, timezone = 'Asia/Jakarta') =>
+      checked(
+        nourishDailySummarySchema,
+        nourish(`/consumption/daily-summary${qs({ date, timezone })}`),
+      ),
+    mealPlans: ({ from, to } = {}) =>
+      checked(nourishMealPlanListSchema, nourish(`/meal-plans${qs({ from, to })}`)),
+    favorites: () => checked(nourishFavoriteListSchema, nourish('/favorites')),
+    preferences: () =>
+      checked(
+        z.union([nourishPreferenceSchema, z.array(nourishPreferenceSchema)]),
+        nourish('/preferences'),
+      ),
+    updatePreference: (id, payload) =>
+      checked(
+        nourishPreferenceSchema,
+        nourish(`/preferences/${encodeURIComponent(id)}`, 'PUT', payload),
+      ),
+    products: ({ q, page, source } = {}) =>
+      checked(nourishProductListSchema, nourish(`/products${qs({ q, page, source })}`)),
+    productDetail: (id) =>
+      checked(nourishProductSchema, nourish(`/products/${encodeURIComponent(id)}`)),
+    assessProduct: (payload) =>
+      checked(nourishProductAssessmentSchema, nourish('/assessment/product', 'POST', payload)),
+    assessMeal: (payload) =>
+      checked(nourishMealAssessmentSchema, nourish('/assessment/meal', 'POST', payload)),
+    compareProducts: async (payload) =>
+      checked(
+        nourishComparisonResponseSchema,
+        nourish('/assessment/compare', 'POST', validate(nourishCompareInputSchema, payload)),
+      ),
   },
   system: { capabilities: () => checked(capabilitiesSchema, core('/system/capabilities')) },
 };

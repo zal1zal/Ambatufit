@@ -7,6 +7,7 @@ from sqlalchemy import (
     Column,
     String,
     Integer,
+    Float,
     Boolean,
     DateTime,
     ForeignKey,
@@ -70,6 +71,17 @@ class HealthProfile(Base):
     display_name = Column(String(128), nullable=True)
     age_years = Column(Integer, nullable=True)
     sex_for_model = Column(String(16), default="unknown", nullable=False)  # M | F | unknown
+    height_cm = Column(Integer, nullable=True)
+    weight_kg = Column(Float, nullable=True)
+    city = Column(String(120), nullable=True)
+    daily_activity_level = Column(String(32), nullable=True)  # sedentary | lightly_active | moderately_active | very_active
+    preferred_intensity = Column(String(32), nullable=True)  # low | moderate | vigorous
+    busy_hours = Column(String(160), nullable=True)
+    preferred_workout_time = Column(String(48), nullable=True)  # morning | afternoon | evening | weekend_focus
+    sleep_window = Column(String(64), nullable=True)
+    allergies_json = Column(Text, default="[]", nullable=False)
+    personal_notes = Column(Text, nullable=True)
+    onboarding_completed = Column(Boolean, default=False, nullable=False)
     health_goal = Column(String(64), default="general_wellbeing", nullable=False)
     dietary_preferences_json = Column(Text, default="[]", nullable=False)
     activity_preferences_json = Column(Text, default="[]", nullable=False)
@@ -77,6 +89,17 @@ class HealthProfile(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     user = relationship("User", back_populates="profile")
+
+    @property
+    def allergies(self) -> List[str]:
+        try:
+            return json.loads(self.allergies_json or "[]")
+        except Exception:
+            return []
+
+    @allergies.setter
+    def allergies(self, val: List[str]):
+        self.allergies_json = json.dumps(val or [], ensure_ascii=False)
 
     @property
     def dietary_preferences(self) -> List[str]:
@@ -237,11 +260,23 @@ class Booking(Base):
     professional_id = Column(String(64), ForeignKey("professionals.id"), nullable=False)
     slot_id = Column(String(64), ForeignKey("professional_slots.id"), unique=True, nullable=False)
     status = Column(String(32), default="confirmed", nullable=False)
+    external_provider = Column(String(32), nullable=True)
+    external_booking_id = Column(String(128), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     user = relationship("User", back_populates="bookings", foreign_keys=[user_id])
     professional = relationship("Professional", back_populates="bookings")
     slot = relationship("ProfessionalSlot", back_populates="booking")
+
+
+class MedicationMatchCache(Base):
+    __tablename__ = "medication_match_cache"
+
+    cache_key = Column(String(64), primary_key=True, index=True)
+    response_json = Column(Text, nullable=False)
+    model_name = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
 
 
 class AssessmentShareConsent(Base):
@@ -334,10 +369,38 @@ def init_db():
         prof_cols = {c["name"] for c in inspector.get_columns("health_profiles")}
         if "display_name" not in prof_cols:
             alter_statements.append("ALTER TABLE health_profiles ADD COLUMN display_name VARCHAR(128)")
+        if "height_cm" not in prof_cols:
+            alter_statements.append("ALTER TABLE health_profiles ADD COLUMN height_cm INTEGER")
+        if "weight_kg" not in prof_cols:
+            alter_statements.append("ALTER TABLE health_profiles ADD COLUMN weight_kg FLOAT")
+        if "city" not in prof_cols:
+            alter_statements.append("ALTER TABLE health_profiles ADD COLUMN city VARCHAR(120)")
+        if "allergies_json" not in prof_cols:
+            alter_statements.append("ALTER TABLE health_profiles ADD COLUMN allergies_json TEXT NOT NULL DEFAULT '[]'")
+        if "personal_notes" not in prof_cols:
+            alter_statements.append("ALTER TABLE health_profiles ADD COLUMN personal_notes TEXT")
+        if "onboarding_completed" not in prof_cols:
+            alter_statements.append("ALTER TABLE health_profiles ADD COLUMN onboarding_completed BOOLEAN NOT NULL DEFAULT 0")
+        if "daily_activity_level" not in prof_cols:
+            alter_statements.append("ALTER TABLE health_profiles ADD COLUMN daily_activity_level VARCHAR(32)")
+        if "preferred_intensity" not in prof_cols:
+            alter_statements.append("ALTER TABLE health_profiles ADD COLUMN preferred_intensity VARCHAR(32)")
+        if "busy_hours" not in prof_cols:
+            alter_statements.append("ALTER TABLE health_profiles ADD COLUMN busy_hours VARCHAR(160)")
+        if "preferred_workout_time" not in prof_cols:
+            alter_statements.append("ALTER TABLE health_profiles ADD COLUMN preferred_workout_time VARCHAR(48)")
+        if "sleep_window" not in prof_cols:
+            alter_statements.append("ALTER TABLE health_profiles ADD COLUMN sleep_window VARCHAR(64)")
     if inspector.has_table("monitoring_entries"):
         mon_cols = {c["name"] for c in inspector.get_columns("monitoring_entries")}
         if "meal_logs_json" not in mon_cols:
             alter_statements.append("ALTER TABLE monitoring_entries ADD COLUMN meal_logs_json TEXT NOT NULL DEFAULT '[]'")
+    if inspector.has_table("bookings"):
+        bk_cols = {c["name"] for c in inspector.get_columns("bookings")}
+        if "external_provider" not in bk_cols:
+            alter_statements.append("ALTER TABLE bookings ADD COLUMN external_provider VARCHAR(32)")
+        if "external_booking_id" not in bk_cols:
+            alter_statements.append("ALTER TABLE bookings ADD COLUMN external_booking_id VARCHAR(128)")
     if alter_statements:
         with engine.begin() as conn:
             for stmt in alter_statements:

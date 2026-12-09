@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { EvidenceInput } from '../src/components/UI';
+import { GymMapCard } from '../src/components/GymMapCard';
 import { HomeScreen, GuidanceScreen } from '../src/screens/AppScreens';
 import { ApiService } from '../src/services/ApiService';
 jest.mock('../src/services/ApiService', () => ({ ApiService: { guidance: { get: jest.fn() }, system: { capabilities: jest.fn() } } }));
@@ -50,10 +51,43 @@ test.each(['ready', 'needs_review'])('guidance uses item readiness %s and contro
   if (readiness === 'needs_review') expect(view.getByText('Perlu peninjauan profesional sebelum aktivitas fisik.')).toBeTruthy();
 });
 
-test('home renders clear senior-friendly Indonesian modules without system jargon', async () => {
+test('home renders clear senior-friendly Indonesian carousel and 4-button paged shortcuts without system jargon', async () => {
   ApiService.guidance.get.mockResolvedValue({ items: [], provider_status: {} });
   const view = render(<HomeScreen navigation={navigation} />);
-  await waitFor(() => expect(view.getByText('Tanya Asisten & Cek Gejala')).toBeTruthy());
-  expect(view.getByText('Informasi Obat & Scan Barcode BPOM')).toBeTruthy();
-  expect(view.queryByText(/AI: TERSEDIA/i)).toBeNull();
+  await waitFor(() => expect(view.getByText('Cek Gejala dengan AI')).toBeTruthy());
+  expect(view.getByText('Akses cepat')).toBeTruthy();
+  expect(view.getByText('1 / 3')).toBeTruthy();
+  expect(view.getByText('Nutrisi')).toBeTruthy();
+  expect(view.queryByText('Info Obat')).toBeNull();
+  fireEvent.press(view.getByLabelText('Berikutnya'));
+  expect(view.getByText('2 / 3')).toBeTruthy();
+  expect(view.getByText('Info Obat')).toBeTruthy();
+  expect(view.getByText('Ringkasan hari ini')).toBeTruthy();
+  expect(view.queryByText(/AI: TERSEDIA|SYS\.01/i)).toBeNull();
+});
+
+test('GymMapCard renders OpenStreetMap tiles, interactive pins, and zoom controls', () => {
+  const onSelect = jest.fn();
+  const gyms = [
+    {
+      id: 'gym-1',
+      name: '79 Gym Fitness Center',
+      address: 'Jl. Pelesiran No. 79, Bandung',
+      latitude: -6.8953791,
+      longitude: 107.6053138,
+    },
+    {
+      id: 'gym-2',
+      name: 'AJS Gym Fitness',
+      address: 'Jl. Bangbayang Selatan No. 35, Bandung',
+      latitude: -6.8819454,
+      longitude: 107.6168193,
+    },
+  ];
+  const view = render(<GymMapCard gyms={gyms} onSelect={onSelect} />);
+  expect(view.getByText(/2 lokasi fasilitas kebugaran terpetakan/)).toBeTruthy();
+  expect(view.getByText(/OpenStreetMap/)).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '#2 AJS Gym Fitness' }));
+  expect(onSelect).toHaveBeenCalledWith('gym-2');
+  expect(view.getByText('Jl. Bangbayang Selatan No. 35, Bandung')).toBeTruthy();
 });
