@@ -104,6 +104,40 @@ function parseProgressHistoryItem(entry) {
   const meals = Array.isArray(entry?.meal_logs) ? entry.meal_logs : [];
   const rawTags = Array.isArray(entry?.symptom_tags) ? entry.symptom_tags : [];
 
+  // 0. Sesi Latihan Gym (AmbatuMove)
+  if (/^Sesi Latihan Gym\s*\|/i.test(rawNote)) {
+    const parts = rawNote
+      .split('|')
+      .slice(1)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const fields = {};
+    parts.forEach((p) => {
+      const idx = p.indexOf(':');
+      if (idx !== -1) {
+        fields[p.slice(0, idx).trim().toLowerCase()] = p.slice(idx + 1).trim();
+      }
+    });
+    const metrics = [];
+    if (fields.fokus) metrics.push({ label: 'Fokus Latihan', value: fields.fokus });
+    if (fields.durasi) metrics.push({ label: 'Durasi', value: fields.durasi });
+    const hiddenTags = new Set(['latihan_gym']);
+    return {
+      kind: 'workout',
+      badgeLabel: 'Latihan Gym',
+      badgeVariant: 'active',
+      title: fields.lokasi || 'Sesi Latihan Gym',
+      body: fields.catatan || '',
+      taskList: [],
+      metrics,
+      meals,
+      tags: rawTags
+        .filter((tg) => !hiddenTags.has(String(tg || '').toLowerCase()))
+        .map(humanizeSymptomTag)
+        .filter(Boolean),
+    };
+  }
+
   // 1. Checklist / Mode kegiatan harian
   const checklistMatch = rawNote.match(
     /^Mode hari ini:\s*([^.]+)\.\s*Selesai\s*(\d+)\/(\d+)\s*kegiatan(?::\s*(.+?))?\.?$/i,
@@ -252,6 +286,8 @@ export function ProgressScreen({ navigation, route }) {
     [activeSchedule, setActiveSchedule] = useState([]),
     [nutritionBrief, setNutritionBrief] = useState(null),
     [quickFoods, setQuickFoods] = useState([]),
+    [quickGyms, setQuickGyms] = useState([]),
+    [selectedWorkout, setSelectedWorkout] = useState(null),
     [doneIndices, setDoneIndices] = useState([]),
     [waterGlasses, setWaterGlasses] = useState(0),
     [sleepChoice, setSleepChoice] = useState(''),
@@ -283,6 +319,19 @@ export function ProgressScreen({ navigation, route }) {
       navigation?.setParams?.({ prefillMeal: undefined });
     }
   }, [route?.params?.prefillMeal, navigation]);
+
+  useEffect(() => {
+    const prefill = route?.params?.prefillWorkout;
+    if (prefill?.gymName) {
+      setSelectedWorkout({
+        gymName: String(prefill.gymName),
+        durationMinutes: Number(prefill.durationMinutes) || 45,
+        focus: String(prefill.focus || 'Latihan Beban'),
+      });
+      setNotice('Sesi latihan gym siap disimpan. Tekan Simpan catatan di bawah.');
+      navigation?.setParams?.({ prefillWorkout: undefined });
+    }
+  }, [route?.params?.prefillWorkout, navigation]);
 
   useEffect(() => {
     let alive = true;
@@ -334,6 +383,15 @@ export function ProgressScreen({ navigation, route }) {
         setQuickFoods(list);
       })
       ?.catch(() => {});
+
+    ApiService.move
+      ?.gyms?.({ limit: 4 })
+      ?.then((res) => {
+        if (!alive) return;
+        const list = Array.isArray(res?.data) ? res.data : records(res);
+        setQuickGyms(list.filter((g) => g?.name).slice(0, 4));
+      })
+      .catch(() => {});
 
     return () => {
       alive = false;
@@ -447,7 +505,7 @@ export function ProgressScreen({ navigation, route }) {
   };
 
   const save = async () => {
-    if (!note.trim()) {
+    if (!note.trim() && !selectedWorkout) {
       setError('Masukkan catatan singkat sebelum menyimpan.');
       return;
     }
@@ -484,14 +542,21 @@ export function ProgressScreen({ navigation, route }) {
             },
           ]
         : [];
+      const finalNote = selectedWorkout
+        ? `Sesi Latihan Gym | Lokasi: ${selectedWorkout.gymName} | Fokus: ${selectedWorkout.focus} | Durasi: ${selectedWorkout.durationMinutes} menit${note.trim() ? ` | Catatan: ${note.trim()}` : ''}`
+        : note.trim();
+      const finalTags = selectedWorkout
+        ? Array.from(new Set([...selectedTags, 'latihan_gym']))
+        : selectedTags;
       await ApiService.monitoring.create({
         recorded_at: new Date().toISOString(),
-        wellbeing_note: note.trim(),
-        symptom_tags: selectedTags,
+        wellbeing_note: finalNote,
+        symptom_tags: finalTags,
         ...(mealLogs.length ? { meal_logs: mealLogs } : {}),
       });
       setNote('');
       setSelectedTags([]);
+      setSelectedWorkout(null);
       setMealName('');
       setMealSource('');
       setMealPortions('1');
@@ -935,6 +1000,121 @@ export function ProgressScreen({ navigation, route }) {
                     keyboardType="numeric"
                     placeholder="450"
                   />
+                </View>
+              </View>
+            </View>
+          ) : null}
+        </View>
+
+        <View
+          style={{
+            borderTopWidth: 1,
+            borderTopColor: tokens.color.grid,
+            paddingTop: 12,
+            gap: 8,
+          }}
+        >
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <Text style={[styles.label, { marginTop: 0 }]}>Aktivitas Gym (opsional)</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => navigation.navigate(ROUTES.Gyms)}
+              hitSlop={8}
+              style={{ minHeight: 36, justifyContent: 'center' }}
+            >
+              <Text style={styles.link}>Direktori Gym ›</Text>
+            </Pressable>
+          </View>
+          {quickGyms.length > 0 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {quickGyms.map((g, gi) => {
+                const isPicked = selectedWorkout?.gymName === g.name;
+                return (
+                  <StatusBadge
+                    key={g.id || `qg-${gi}`}
+                    label={isPicked ? `✓ ${g.name}` : g.name}
+                    variant={isPicked ? 'tagSelected' : 'tagAvailable'}
+                    onPress={() => {
+                      if (isPicked) {
+                        setSelectedWorkout(null);
+                      } else {
+                        setSelectedWorkout({
+                          gymName: g.name,
+                          durationMinutes: 45,
+                          focus: 'Latihan Beban',
+                        });
+                      }
+                    }}
+                  />
+                );
+              })}
+            </View>
+          ) : null}
+
+          {selectedWorkout ? (
+            <View
+              style={{
+                backgroundColor: tokens.color.background,
+                borderRadius: tokens.radius.sm,
+                borderWidth: 1,
+                borderColor: tokens.color.border,
+                padding: 12,
+                gap: 10,
+              }}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[styles.body, { marginTop: 0, fontFamily: fontFamilies.bodySemiBold }]}>
+                    {selectedWorkout.gymName}
+                  </Text>
+                  <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
+                    Sesi latihan dari mitra AmbatuMove
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Hapus sesi latihan terpilih"
+                  hitSlop={8}
+                  onPress={() => setSelectedWorkout(null)}
+                  style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 8 }}
+                >
+                  <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 13, color: tokens.color.danger }}>
+                    Hapus
+                  </Text>
+                </Pressable>
+              </View>
+              <View style={{ gap: 6 }}>
+                <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>Fokus latihan</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {['Kardio', 'Latihan Beban', 'Kelas Grup', 'Peregangan'].map((f) => {
+                    const active = selectedWorkout.focus === f;
+                    return (
+                      <StatusBadge
+                        key={f}
+                        label={f}
+                        variant={active ? 'tagSelected' : 'tagAvailable'}
+                        onPress={() => setSelectedWorkout((cur) => (cur ? { ...cur, focus: f } : cur))}
+                      />
+                    );
+                  })}
+                </View>
+              </View>
+              <View style={{ gap: 6 }}>
+                <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>Durasi sesi</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {[30, 45, 60, 90].map((m) => {
+                    const active = selectedWorkout.durationMinutes === m;
+                    return (
+                      <StatusBadge
+                        key={m}
+                        label={`${m} menit`}
+                        variant={active ? 'tagSelected' : 'tagAvailable'}
+                        onPress={() =>
+                          setSelectedWorkout((cur) => (cur ? { ...cur, durationMinutes: m } : cur))
+                        }
+                      />
+                    );
+                  })}
                 </View>
               </View>
             </View>

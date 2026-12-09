@@ -23,6 +23,7 @@ import {
   SimpleTable,
   StatusBadge,
   SuccessNotice,
+  TechnicalLabel,
   TextField,
   cleanWebCitations,
   extractImageUrl,
@@ -481,19 +482,74 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                   </Card>
                 )}
 
-                {!current.activity?.restricted_by_safety && (
-                  <Card>
-                    <Text style={styles.cardTitle}>Aktivitas & Gym</Text>
-                    {(current.activity?.guidance_notes || []).map((n, i) => (
-                      <Text key={`a${i}`} style={styles.bodySmall}>
-                        • {n}
-                      </Text>
-                    ))}
+                {!topUrgent && !current.activity?.restricted_by_safety && (
+                  <Card style={{ gap: 12 }}>
+                    <View style={{ gap: 2 }}>
+                      <TechnicalLabel>AKTIVITAS & MITRA GYM</TechnicalLabel>
+                      <Text style={[styles.cardTitle, { marginTop: 0 }]}>Aktivitas & Gym</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      <View
+                        style={{
+                          flexGrow: 1,
+                          minWidth: '45%',
+                          backgroundColor: tokens.color.background,
+                          borderRadius: tokens.radius.sm,
+                          padding: 10,
+                          gap: 2,
+                        }}
+                      >
+                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>
+                          Preferensi aktivitas
+                        </Text>
+                        <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 15 }]}>
+                          {actLabel}
+                        </Text>
+                      </View>
+                      <View
+                        style={{
+                          flexGrow: 1,
+                          minWidth: '45%',
+                          backgroundColor: tokens.color.background,
+                          borderRadius: tokens.radius.sm,
+                          padding: 10,
+                          gap: 2,
+                        }}
+                      >
+                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>
+                          Fokus tujuan
+                        </Text>
+                        <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 15 }]}>
+                          {goalLabel}
+                        </Text>
+                      </View>
+                    </View>
+                    {(current.activity?.guidance_notes || []).length > 0 ? (
+                      <View style={{ gap: 8 }}>
+                        {(current.activity?.guidance_notes || []).map((n, i) => (
+                          <View
+                            key={`a${i}`}
+                            style={{
+                              backgroundColor: tokens.color.background,
+                              borderLeftWidth: 3,
+                              borderLeftColor: tokens.color.accent,
+                              borderRadius: tokens.radius.sm,
+                              paddingVertical: 8,
+                              paddingHorizontal: 10,
+                            }}
+                          >
+                            <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
+                              {n}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
                     {(current.activity?.gyms || []).length > 0 ? (
                       <GymMapCard gyms={current.activity.gyms} userLocation={userLocation} />
                     ) : null}
-                    <SecondaryButton
-                      title="Buka Direktori Gym"
+                    <PrimaryButton
+                      title="Cari Gym untuk Rencana Ini"
                       onPress={() => navigation.navigate(ROUTES.Gyms)}
                     />
                   </Card>

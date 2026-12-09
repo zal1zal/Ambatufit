@@ -1,15 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import { tokens } from '../theme/tokens';
-import { GymMapCard, openGymInMaps } from '../components/GymMapCard';
+import { fontFamilies } from '../theme/fonts';
+import { GymMapCard } from '../components/GymMapCard';
 import {
   Card,
   GymEditorialVisual,
   InfoList,
+  PrimaryButton,
   ProviderAttribution,
-  SecondaryButton,
   StatusBadge,
   TechnicalLabel,
   extractImageUrl,
@@ -20,11 +21,13 @@ import {
   Page,
   formatEquipmentLabel,
   formatFacilityName,
-  formatFlexibleField,
   formatGymAddress,
   getError,
   parseFlexibleEntries,
 } from './screenHelpers';
+
+const WORKOUT_DURATIONS = [30, 45, 60, 90];
+const WORKOUT_FOCUSES = ['Kardio', 'Latihan Beban', 'Kelas Grup', 'Peregangan'];
 
 function getGymCoords(gym) {
   const lat = gym?.location?.latitude ?? gym?.latitude;
@@ -47,6 +50,8 @@ export function GymDetailScreen({ navigation, route }) {
   const [facilities, setFacilities] = useState(Array.isArray(initialGym?.facilities) ? initialGym.facilities : []);
   const [loading, setLoading] = useState(Boolean(gymId));
   const [error, setError] = useState('');
+  const [durationMinutes, setDurationMinutes] = useState(45);
+  const [workoutFocus, setWorkoutFocus] = useState('Latihan Beban');
 
   const loadDetail = () => {
     if (!gymId) {
@@ -154,6 +159,105 @@ export function GymDetailScreen({ navigation, route }) {
               </View>
             </Card>
           )}
+
+          <Card style={{ gap: 12 }}>
+            <View style={{ gap: 2 }}>
+              <TechnicalLabel>CATAT KE PERKEMBANGAN</TechnicalLabel>
+              <Text style={[styles.cardTitle, { marginTop: 0 }]}>Selesai latihan di gym ini?</Text>
+              <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                Pilih fokus dan durasi untuk langsung mencatat sesi latihan Anda di halaman Perkembangan.
+              </Text>
+            </View>
+            <View style={{ gap: 6 }}>
+              <Text style={styles.label}>Fokus latihan</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {WORKOUT_FOCUSES.map((focus) => {
+                  const selected = workoutFocus === focus;
+                  return (
+                    <Pressable
+                      key={focus}
+                      accessibilityRole="button"
+                      onPress={() => setWorkoutFocus(focus)}
+                      style={{
+                        minHeight: 38,
+                        justifyContent: 'center',
+                        paddingVertical: 6,
+                        paddingHorizontal: 12,
+                        borderRadius: tokens.radius.pill,
+                        borderWidth: 1,
+                        borderColor: selected ? tokens.color.accent : tokens.color.border,
+                        backgroundColor: selected
+                          ? tokens.color.accentBackground
+                          : tokens.color.surface,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily: fontFamilies.bodySemiBold,
+                          fontSize: 13,
+                          color: selected ? tokens.color.accent : tokens.color.text,
+                        }}
+                      >
+                        {focus}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+            <View style={{ gap: 6 }}>
+              <Text style={styles.label}>Durasi sesi</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {WORKOUT_DURATIONS.map((mins) => {
+                  const selected = durationMinutes === mins;
+                  return (
+                    <Pressable
+                      key={mins}
+                      accessibilityRole="button"
+                      onPress={() => setDurationMinutes(mins)}
+                      style={{
+                        minHeight: 38,
+                        justifyContent: 'center',
+                        paddingVertical: 6,
+                        paddingHorizontal: 14,
+                        borderRadius: tokens.radius.pill,
+                        borderWidth: 1,
+                        borderColor: selected ? tokens.color.accent : tokens.color.border,
+                        backgroundColor: selected
+                          ? tokens.color.accentBackground
+                          : tokens.color.surface,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily: fontFamilies.bodySemiBold,
+                          fontSize: 13,
+                          color: selected ? tokens.color.accent : tokens.color.text,
+                        }}
+                      >
+                        {mins} menit
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+            <PrimaryButton
+              title="Catat Sesi Latihan di Perkembangan"
+              onPress={() =>
+                navigation.navigate(ROUTES.MainTabs, {
+                  screen: ROUTES.Progress,
+                  params: {
+                    prefillWorkout: {
+                      gymName: gym.name || 'Gym Mitra',
+                      durationMinutes,
+                      focus: workoutFocus,
+                    },
+                  },
+                })
+              }
+            />
+          </Card>
 
           <ProviderAttribution>Sumber: AmbatuMove</ProviderAttribution>
         </>

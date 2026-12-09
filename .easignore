@@ -1,0 +1,61 @@
+# Ignore non-frontend monorepo folders so EAS only archives the mobile app
+backend/
+docs/
+integration/
+infra/
+deploy/
+nginx/
+backups/
+
+# Git & IDE
+.git/
+.vscode/
+.idea/
+
+# Node.js, Expo & Frontend generated files
+node_modules/
+frontend/node_modules/
+.expo/
+frontend/.expo/
+.expo-shared/
+.expo-export/
+web-build/
+.metro-health-check*
+.eslintcache
+.npm/
+.cache/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Mobile native outputs & secrets
+frontend/android/
+frontend/ios/
+credentials.json
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+*.apk
+*.aab
+*.ipa
+.env
+.env.*
+!.env.example
+
+# Tests & OS temporary files
+coverage/
+.pytest_cache/
+__pycache__/
+.venv/
+venv/
+*.log
+logs/
+.DS_Store
+Thumbs.db
+desktop.ini
