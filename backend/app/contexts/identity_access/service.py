@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-from fastapi import Depends, HTTPException, Security, status
+from fastapi import Depends, Header, HTTPException, Security, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials, APIKeyHeader
 from sqlalchemy.orm import Session
 
@@ -39,12 +39,35 @@ def _user_to_dto(user: User) -> UserDTO:
 
 def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security_bearer),
+    api_key: Optional[str] = Security(api_key_header),
+    partner_user_email: Optional[str] = Header(None, alias="X-Partner-User-Email"),
     db: Session = Depends(get_db),
 ) -> User:
     if not credentials:
+        if api_key:
+            partner_map = settings.partner_key_dict
+            if api_key not in partner_map:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="API Key partner tidak valid atau tidak memiliki akses.",
+                )
+            repo = IdentityRepository(db)
+            user = None
+            if partner_user_email and partner_user_email.strip():
+                user = repo.get_user_by_email(partner_user_email.strip().lower())
+            if not user:
+                user = repo.get_user_by_email("pengguna.demo@ambatufit.local")
+            if not user:
+                user = db.query(User).filter(User.role == "user").first()
+            if not user:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Akun pengguna default belum tersedia di server.",
+                )
+            return user
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Autentikasi diperlukan. Sertakan token bearer pada header Authorization.",
+            detail="Autentikasi diperlukan. Sertakan token bearer pada header Authorization atau X-API-Key partner.",
         )
     payload = decode_access_token(credentials.credentials)
     if not payload:
