@@ -17,10 +17,12 @@ import {
   IconSymptom,
 } from '../components/FeatureIcons';
 import {
+  BannerAccentVisual,
   Card,
   ContentCard,
   DarkHeroCard,
   PrimaryButton,
+  SafetyNotice,
   SecondaryButton,
   StatusBadge,
   uiStyles as styles,
@@ -52,10 +54,20 @@ export function HomeScreen({ navigation }) {
 
   const readiness = guidanceReadiness(guidance.data);
   const displayName = profile?.display_name || auth?.user?.display_name || '';
-  const bmi =
-    profile?.height_cm && profile?.weight_kg
-      ? (profile.weight_kg / (profile.height_cm / 100) ** 2).toFixed(1)
-      : null;
+  const rawBmi =
+    Number(profile?.height_cm) > 0 && Number(profile?.weight_kg) > 0
+      ? Number(profile.weight_kg) / (Number(profile.height_cm) / 100) ** 2
+      : NaN;
+  const bmi = Number.isFinite(rawBmi) ? rawBmi.toFixed(1) : null;
+  const bmiCategory = !Number.isFinite(rawBmi)
+    ? null
+    : rawBmi < 18.5
+      ? 'Kurus'
+      : rawBmi < 25
+        ? 'Normal'
+        : rawBmi < 30
+          ? 'Berlebih'
+          : 'Obesitas';
   const profileIncomplete =
     profile &&
     (!profile.height_cm || !profile.weight_kg || !profile.busy_hours || !profile.personal_notes);
@@ -67,9 +79,9 @@ export function HomeScreen({ navigation }) {
   const shortcuts = [
     { key: 'assess', label: 'Cek Gejala', icon: IconSymptom, route: ROUTES.SymptomAssessment },
     { key: 'plan', label: 'Rencana', icon: IconPlan, route: ROUTES.PersonalizedPlan },
-    { key: 'nutrition', label: 'Nutrisi', icon: IconNutrition, route: ROUTES.Nutrition },
-    { key: 'gyms', label: 'Gym', icon: IconGym, route: ROUTES.Gyms },
     { key: 'meds', label: 'Info Obat', icon: IconMedication, route: ROUTES.Medications },
+    { key: 'gyms', label: 'Gym', icon: IconGym, route: ROUTES.Gyms },
+    { key: 'nutrition', label: 'Info Gizi', icon: IconNutrition, route: ROUTES.Nutrition },
     { key: 'disease', label: 'Penyakit', icon: IconDisease, route: ROUTES.DiseaseSearch },
     { key: 'assistant', label: 'Asisten AI', icon: IconAssistant, route: ROUTES.AssistantChat },
     { key: 'consult', label: 'Konsultasi', icon: IconConsult, route: ROUTES.Professionals },
@@ -87,10 +99,16 @@ export function HomeScreen({ navigation }) {
     <Page
       navigation={navigation}
       route={{ name: 'Home' }}
-      eyebrow="AMBATUFIT / BERANDA"
-      title={displayName ? `HALO, ${displayName.toUpperCase()}` : 'PANTAU KESEHATANMU'}
-      subtitle="Ringkasan layanan kesehatan personal"
+      title={displayName ? `Halo, ${displayName}` : 'Pantau Kesehatanmu'}
     >
+      {readiness === 'needs_review' ? (
+        <SafetyNotice
+          level="review_recommended"
+          title="Perlu Tinjauan Dokter"
+          message="Aktivitas fisik berat ditunda sementara hingga keluhan Anda ditinjau dokter."
+        />
+      ) : null}
+
       {/* Top Info Banner Carousel (3 slides + pagination dots) */}
       <View
         style={{ gap: 8, width: '100%' }}
@@ -110,12 +128,19 @@ export function HomeScreen({ navigation }) {
         >
           <View style={{ width: slideWidth, paddingRight: 2 }}>
             <DarkHeroCard
-              eyebrow="PENILAIAN AWAL"
-              rightLabel="01"
-              title="Cek Gejala dengan AI"
-              subtitle="Penilaian awal berdasarkan gejala terstruktur. Bukan diagnosis medis."
-              style={{ minHeight: isCompact ? 188 : 203, justifyContent: 'space-between' }}
+              style={{ minHeight: isCompact ? 168 : 180, justifyContent: 'space-between' }}
             >
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                  <Text style={[styles.sectionTitle, { color: tokens.color.textOnDark }]}>
+                    Cek Gejala dengan AI
+                  </Text>
+                  <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark, marginTop: 0 }]}>
+                    Penilaian awal terstruktur. Bukan diagnosis medis.
+                  </Text>
+                </View>
+                <BannerAccentVisual kind="symptom" size={56} />
+              </View>
               <PrimaryButton
                 title="Mulai Cek Gejala"
                 onPress={() => navigation.navigate(ROUTES.SymptomAssessment)}
@@ -128,11 +153,17 @@ export function HomeScreen({ navigation }) {
             <ContentCard
               tone="accent"
               compact={false}
-              eyebrow="KEAMANAN & RENCANA"
-              title="Rencana kesehatan Anda"
-              subtitle="Lihat status rencana dan catatan keamanan."
-              style={{ minHeight: isCompact ? 188 : 203, justifyContent: 'space-between' }}
+              style={{ minHeight: isCompact ? 168 : 180, justifyContent: 'space-between' }}
             >
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                  <Text style={styles.sectionTitle}>Rencana & Info Gizi</Text>
+                  <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                    Target harian disesuaikan dengan profil gizi Anda.
+                  </Text>
+                </View>
+                <BannerAccentVisual kind="nutrition" size={56} />
+              </View>
               <SecondaryButton
                 title="Lihat Rencana"
                 onPress={() => navigation.navigate(ROUTES.PersonalizedPlan)}
@@ -145,11 +176,17 @@ export function HomeScreen({ navigation }) {
             <ContentCard
               tone="light"
               compact={false}
-              eyebrow="CHECK-IN HARIAN"
-              title="Catat kondisi hari ini"
-              subtitle="Simpan perubahan yang Anda rasakan."
-              style={{ minHeight: isCompact ? 188 : 203, justifyContent: 'space-between' }}
+              style={{ minHeight: isCompact ? 168 : 180, justifyContent: 'space-between' }}
             >
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                  <Text style={styles.sectionTitle}>Catat kondisi hari ini</Text>
+                  <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                    Simpan keluhan atau kebiasaan harian.
+                  </Text>
+                </View>
+                <BannerAccentVisual kind="progress" size={56} />
+              </View>
               <SecondaryButton
                 title="Catat Kondisi"
                 onPress={() => navigation.navigate(ROUTES.Progress)}
@@ -199,24 +236,23 @@ export function HomeScreen({ navigation }) {
           }}
         >
           <Text style={[styles.cardTitle, { marginTop: 0, flexShrink: 1 }]}>Ringkasan hari ini</Text>
-          {bmi ? <StatusBadge label={`IMT ${bmi}`} variant="info" /> : null}
+          {bmi ? (
+            <StatusBadge
+              label={`Indeks Massa Tubuh ${bmi}${bmiCategory ? ` · ${bmiCategory}` : ''}`}
+              variant={bmiCategory === 'Normal' ? 'active' : 'info'}
+            />
+          ) : null}
         </View>
         <Text style={[styles.bodySmall, { marginTop: 0 }]}>
           {profile
             ? [
               GOAL_LABEL_ID[profile.health_goal] || 'Kesehatan Personal',
-              profile.city ? `Domisili: ${profile.city}` : null,
-              profile.busy_hours ? `Sibuk: ${profile.busy_hours}` : null,
+              profile.city || null,
             ]
               .filter(Boolean)
               .join(' · ')
-            : 'Catat perkembangan Anda atau lihat riwayat sebelumnya.'}
+            : 'Profil kesehatan belum dilengkapi.'}
         </Text>
-        {readiness === 'needs_review' ? (
-          <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.warning }]}>
-            Rekomendasi olahraga ditunda sementara sampai keluhan Anda diperiksa dokter.
-          </Text>
-        ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16, marginTop: 4 }}>
           <Pressable
             accessibilityRole="button"

@@ -57,7 +57,7 @@ test.each(['completed', 'safety_alert', 'model_unavailable'])(
     await waitFor(() => expect(ApiService.assessments.get).toHaveBeenCalledWith('synthetic-test'));
     await waitFor(() => expect(v.queryByText('Memuat informasi')).toBeNull());
     expect(v.queryByText(/diagnosis pasti/i)).toBeNull();
-    if (status === 'safety_alert') expect(v.getByText('PENTING: BANTUAN MEDIS')).toBeTruthy();
+    if (status === 'safety_alert') expect(v.getByText('Penting: Bantuan Medis')).toBeTruthy();
   },
 );
 test('booking keeps consent unchecked and sends no grant by default', async () => {
@@ -132,7 +132,7 @@ test('AssessmentResultScreen renders contextual consultation invitation and pre-
       route={{ name: 'AssessmentResult', params: { assessment_id: 'asm-ctx-1' } }}
     />,
   );
-  await waitFor(() => expect(v.getByText('UNDANGAN KONSULTASI KONTEKSTUAL')).toBeTruthy());
+  await waitFor(() => expect(v.getByText('Konsultasi Tenaga Profesional')).toBeTruthy());
   fireEvent.press(v.getByRole('button', { name: 'Konsultasi Ahli Gizi' }));
   expect(navigation.navigate).toHaveBeenCalledWith('Professionals', {
     assessment_id: 'asm-ctx-1',

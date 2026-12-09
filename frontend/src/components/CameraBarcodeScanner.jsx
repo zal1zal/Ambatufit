@@ -30,7 +30,7 @@ export function CameraBarcodeScanner({ onScanned }) {
           borderRadius: tokens.radius.sm,
           borderWidth: 1,
           borderColor: tokens.color.border,
-          backgroundColor: 'rgba(255,255,255,0.06)',
+          backgroundColor: tokens.color.background,
           gap: 6,
         }}
       >
@@ -38,27 +38,28 @@ export function CameraBarcodeScanner({ onScanned }) {
           style={{
             fontFamily: fontFamilies.bodySemiBold,
             fontSize: 14,
-            color: tokens.color.textOnDark,
+            lineHeight: 20,
+            color: tokens.color.text,
           }}
         >
-          Pemindai kamera aktif di perangkat Android / iOS (Expo Go)
+          Pemindai kamera tersedia di aplikasi Android dan iOS
         </Text>
         <Text
           style={{
             fontFamily: fontFamilies.body,
-            fontSize: 13,
-            color: tokens.color.mutedOnDark,
+            fontSize: 14,
+            lineHeight: 20,
+            color: tokens.color.textMuted,
           }}
         >
-          Pada peramban web atau mode pengujian, silakan ketik angka barcode (EAN-13) / Nomor Izin
-          Edar di kolom bawah.
+          Pada peramban web, masukkan nomor barcode (EAN-13) atau Nomor Izin Edar di kolom bawah.
         </Text>
       </View>
     );
   }
 
   if (!permission) {
-    return <ActivityIndicator color={tokens.color.primary} style={{ marginVertical: 12 }} />;
+    return <ActivityIndicator color={tokens.color.accent} style={{ marginVertical: 12 }} />;
   }
 
   if (!permission.granted) {
@@ -68,16 +69,17 @@ export function CameraBarcodeScanner({ onScanned }) {
           padding: 14,
           borderRadius: tokens.radius.sm,
           borderWidth: 1,
-          borderColor: tokens.color.primary,
-          backgroundColor: 'rgba(255,255,255,0.06)',
+          borderColor: tokens.color.accent,
+          backgroundColor: tokens.color.accentBackground,
           gap: 10,
         }}
       >
         <Text
           style={{
             fontFamily: fontFamilies.bodySemiBold,
-            fontSize: 14,
-            color: tokens.color.textOnDark,
+            fontSize: 15,
+            lineHeight: 21,
+            color: tokens.color.text,
           }}
         >
           Izin Kamera Diperlukan
@@ -85,12 +87,12 @@ export function CameraBarcodeScanner({ onScanned }) {
         <Text
           style={{
             fontFamily: fontFamilies.body,
-            fontSize: 13,
-            color: tokens.color.mutedOnDark,
+            fontSize: 14,
+            lineHeight: 20,
+            color: tokens.color.text,
           }}
         >
-          Izinkan akses kamera agar Anda dapat mengarahkan ponsel ke barcode (EAN-13) pada kemasan
-          obat.
+          Izinkan akses kamera agar Anda dapat memindai barcode pada kemasan obat.
         </Text>
         <PrimaryButton
           title={
@@ -148,10 +150,12 @@ export function CameraBarcodeScanner({ onScanned }) {
             position: 'absolute',
             top: 10,
             right: 10,
-            paddingVertical: 6,
-            paddingHorizontal: 12,
+            minHeight: 44,
+            justifyContent: 'center',
+            paddingVertical: 8,
+            paddingHorizontal: 14,
             borderRadius: 999,
-            backgroundColor: torchOn ? tokens.color.primary : 'rgba(17,24,39,0.78)',
+            backgroundColor: torchOn ? tokens.color.primary : 'rgba(17,24,39,0.82)',
             borderWidth: 1,
             borderColor: torchOn ? '#111827' : 'rgba(255,255,255,0.35)',
           }}
@@ -159,11 +163,11 @@ export function CameraBarcodeScanner({ onScanned }) {
           <Text
             style={{
               fontFamily: fontFamilies.bodySemiBold,
-              fontSize: 12,
+              fontSize: 13,
               color: torchOn ? '#111827' : '#FFFFFF',
             }}
           >
-            {torchOn ? '⚡ Flash: NYALA' : '⚡ Flash: MATI'}
+            {torchOn ? 'Senter: Nyala' : 'Senter: Mati'}
           </Text>
         </Pressable>
         <View
@@ -181,7 +185,7 @@ export function CameraBarcodeScanner({ onScanned }) {
         />
       </View>
       <Text
-        style={{ fontFamily: fontFamilies.body, fontSize: 13, color: tokens.color.mutedOnDark }}
+        style={{ fontFamily: fontFamilies.body, fontSize: 14, lineHeight: 20, color: tokens.color.textMuted }}
       >
         {scanned
           ? 'Barcode berhasil dipindai.'

@@ -20,6 +20,7 @@ import {
   DarkHeroCard,
   FormattedText,
   PrimaryButton,
+  SafetyNotice,
   SecondaryButton,
   SimpleTable,
   StatusBadge,
@@ -34,6 +35,7 @@ import {
   PREF_LABEL_ID,
   PLAN_STATUS_LABEL_ID,
   BPOM_SCAN_PRESETS,
+  humanizeSymptomTag,
   toHumanPrefList,
   records,
   getError,
@@ -119,7 +121,7 @@ function computeConsistencyStats(entries) {
   return { streak, last7Count, pct: Math.min(100, Math.round((last7Count / 7) * 100)) };
 }
 
-export function ProgressScreen({ navigation }) {
+export function ProgressScreen({ navigation, route }) {
   const r = useRemote(() => ApiService.monitoring.list(), [], navigation);
   const summaryRemote = useRemote(
     () => (ApiService.progress?.summary ? ApiService.progress.summary() : Promise.resolve(null)),
@@ -146,6 +148,17 @@ export function ProgressScreen({ navigation }) {
     [error, setError] = useState('');
 
   useEffect(() => {
+    const prefill = route?.params?.prefillMeal;
+    if (prefill?.name) {
+      setMealName(String(prefill.name));
+      if (!note.trim()) {
+        setNote(`Mencatat konsumsi ${prefill.name}`);
+      }
+      navigation?.setParams?.({ prefillMeal: undefined });
+    }
+  }, [route?.params?.prefillMeal]);
+
+  useEffect(() => {
     let alive = true;
     ApiService.plans
       ?.list?.()
@@ -167,7 +180,9 @@ export function ProgressScreen({ navigation }) {
   const currentModeObj = TODAY_MODES.find((m) => m.key === todayMode) || TODAY_MODES[0];
   const todayTasks =
     todayMode === 'energetic' && activeSchedule.length
-      ? activeSchedule.map((row) => `${row[0]} · ${row[1]}`)
+      ? activeSchedule
+          .filter((row) => Array.isArray(row) && row.length >= 2)
+          .map((row) => `${row[0]} · ${row[1]}`)
       : currentModeObj.fallbackTasks;
 
   const toggleTask = (idx) =>
@@ -225,7 +240,7 @@ export function ProgressScreen({ navigation }) {
       });
       setWaterGlasses(0);
       setSleepChoice('');
-      await r.reload();
+      await Promise.all([r.reload(), summaryRemote.reload()]);
     } catch (e) {
       setError(getError(e));
     } finally {
@@ -245,7 +260,7 @@ export function ProgressScreen({ navigation }) {
       const prompt = recentSnippet
         ? `Analisis tren perkembangan kesehatan saya 7 hari terakhir berikut ini: ${recentSnippet}. Sebutkan apa yang membaik, pola keluhan/kebiasaan yang perlu diperhatikan, dan 2 saran konkret untuk minggu depan.`
         : 'Saya baru mulai mencatat perkembangan harian. Berikan 3 tips konsistensi singkat untuk melacak tidur, hidrasi, dan kebugaran mingguan saya.';
-      const res = await ApiService.guidance.ask(prompt);
+      const res = await ApiService.guidance.ask({ query: prompt });
       setTrendResult(res);
     } catch (e) {
       setTrendError(getError(e));
@@ -318,7 +333,7 @@ export function ProgressScreen({ navigation }) {
   const latestSafety = summaryData?.latest_safety_level;
   const safetyBadgeProps =
     latestSafety === 'urgent'
-      ? { label: 'Darurat / Urgent', variant: 'urgent' }
+      ? { label: 'Darurat', variant: 'urgent' }
       : latestSafety === 'review_recommended'
         ? { label: 'Perlu Tinjauan', variant: 'warning' }
         : latestSafety === 'none'
@@ -329,10 +344,14 @@ export function ProgressScreen({ navigation }) {
     <Page
       navigation={navigation}
       route={{ name: 'Progress' }}
-      eyebrow="AMBATUFIT / HEALTH / LOG"
-      title="PERKEMBANGAN"
-      subtitle="Riwayat pencatatan kondisi kesehatan dan aktivitas harian Anda"
+      title="Perkembangan"
     >
+      {latestSafety === 'urgent' ? (
+        <SafetyNotice
+          level="urgent"
+          message="Penilaian terakhir Anda menunjukkan indikator bahaya. Prioritaskan bantuan medis."
+        />
+      ) : null}
       <View
         style={{
           flexDirection: 'row',
@@ -357,12 +376,12 @@ export function ProgressScreen({ navigation }) {
           {
             icon: IconProgress,
             value: summaryData?.monitoring_count ?? items.length,
-            label: 'Monitoring',
+            label: 'Catatan',
           },
           {
             icon: IconAssessment,
-            value: summaryData?.assessments_count ?? '—',
-            label: 'Asesmen',
+            value: summaryData?.assessments_count ?? 0,
+            label: 'Penilaian',
           },
           {
             icon: IconGuidance,
@@ -406,7 +425,7 @@ export function ProgressScreen({ navigation }) {
               <Text
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                style={[styles.bodySmall, { marginTop: 0, fontSize: 12, lineHeight: 16 }]}
+                style={[styles.bodySmall, { marginTop: 0, fontSize: 13, lineHeight: 18 }]}
               >
                 {metric.label}
               </Text>
@@ -522,11 +541,10 @@ export function ProgressScreen({ navigation }) {
         )}
       </Card>
       <Card dark>
-        <TechnicalLabel dark>MODE & CHECKLIST HARI INI</TechnicalLabel>
-        <Text style={[styles.cardTitle, { color: tokens.color.textOnDark }]}>
-          Bagaimana Kesibukan & Energi Anda Hari Ini?
+        <Text style={[styles.cardTitle, { color: tokens.color.textOnDark, marginTop: 0 }]}>
+          Mode & Kegiatan Hari Ini
         </Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {TODAY_MODES.map((m) => {
             const active = todayMode === m.key;
             return (
@@ -537,8 +555,10 @@ export function ProgressScreen({ navigation }) {
                   setDoneIndices([]);
                 }}
                 style={{
+                  minHeight: 44,
+                  justifyContent: 'center',
                   paddingVertical: 8,
-                  paddingHorizontal: 10,
+                  paddingHorizontal: 12,
                   borderRadius: tokens.radius.sm,
                   borderWidth: 1,
                   borderColor: active ? tokens.color.primary : 'rgba(255,255,255,0.25)',
@@ -548,7 +568,7 @@ export function ProgressScreen({ navigation }) {
                 <Text
                   style={{
                     fontFamily: fontFamilies.bodySemiBold,
-                    fontSize: 12,
+                    fontSize: 14,
                     color: active ? tokens.color.textOnPrimary : tokens.color.textOnDark,
                   }}
                 >
@@ -561,10 +581,10 @@ export function ProgressScreen({ navigation }) {
         <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark }]}>
           {currentModeObj.advice}
         </Text>
-        <TechnicalLabel dark>
-          CHECKLIST KEGIATAN ({doneIndices.length}/{todayTasks.length} SELESAI)
-        </TechnicalLabel>
-        <View style={{ gap: 6 }}>
+        <Text style={[styles.bodySmall, { color: tokens.color.primary, fontFamily: fontFamilies.bodySemiBold }]}>
+          Daftar Kegiatan ({doneIndices.length}/{todayTasks.length} selesai)
+        </Text>
+        <View style={{ gap: 8 }}>
           {todayTasks.map((taskLabel, idx) => {
             const checked = doneIndices.includes(idx);
             return (
@@ -574,11 +594,12 @@ export function ProgressScreen({ navigation }) {
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked }}
                 style={{
+                  minHeight: 44,
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 10,
-                  paddingVertical: 8,
-                  paddingHorizontal: 10,
+                  paddingVertical: 10,
+                  paddingHorizontal: 12,
                   borderRadius: tokens.radius.sm,
                   backgroundColor: checked
                     ? 'rgba(255,255,255,0.16)'
@@ -613,15 +634,7 @@ export function ProgressScreen({ navigation }) {
         />
       </Card>
       <Card>
-        <TechnicalLabel>CATAT KONDISI HARI INI</TechnicalLabel>
-        <Text style={styles.cardTitle}>Bagaimana Kondisi Anda Hari Ini?</Text>
-        {summaryData ? (
-          <Text style={styles.bodySmall}>
-            Total catatan: {summaryData.monitoring_count} hari · {summaryData.assessments_count} kali cek gejala
-            {summaryData.active_plan_version ? ` · Rencana aktif ke-${summaryData.active_plan_version}` : ''}
-          </Text>
-        ) : null}
-        <Text style={styles.bodySmall}>Pilih cepat tag gejala (ketuk untuk tambah/hapus):</Text>
+        <Text style={styles.cardTitle}>Catat Kondisi Hari Ini</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 4 }}>
           {['Kondisi membaik', 'Tidur nyenyak', 'Nafsu makan baik', 'Masih pusing', 'Masih batuk', 'Masih demam'].map((preset) => {
             const isSelected = parsedTagList.some((x) => x.toLowerCase() === preset.toLowerCase());
@@ -687,20 +700,50 @@ export function ProgressScreen({ navigation }) {
       />
       {!r.loading && !r.error && items.length >= 1 && (
         <Card>
-          <TechnicalLabel>TABEL RIWAYAT PERKEMBANGAN</TechnicalLabel>
-          <SimpleTable
-            headers={['Waktu Catat', 'Catatan Kondisi & Konsumsi', 'Gejala']}
-            rows={items.slice(0, 10).map((x) => {
-              const mealsText = Array.isArray(x.meal_logs) && x.meal_logs.length
-                ? ` · Konsumsi: ${x.meal_logs.map((m) => `${m.name} (${m.portions || 1} ${m.portion_unit || 'porsi'}${m.calories_kcal ? `, ${m.calories_kcal} kkal` : ''})`).join(', ')}`
-                : '';
-              return [
-                formatIndonesianDate(x.recorded_at),
-                `${x.wellbeing_note}${mealsText}`,
-                x.symptom_tags?.length ? x.symptom_tags.join(', ') : '—',
-              ];
+          <Text style={styles.cardTitle}>Riwayat Perkembangan</Text>
+          <View style={{ gap: 10 }}>
+            {items.slice(0, 10).map((x, idx) => {
+              const tagLabels = (x.symptom_tags || []).map(humanizeSymptomTag).filter(Boolean);
+              const meals = Array.isArray(x.meal_logs) ? x.meal_logs : [];
+              return (
+                <View
+                  key={x.id || idx}
+                  style={{
+                    borderWidth: 1,
+                    borderColor: tokens.color.border,
+                    borderRadius: tokens.radius.sm,
+                    backgroundColor: tokens.color.background,
+                    padding: 12,
+                    gap: 6,
+                  }}
+                >
+                  <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.accent, fontFamily: fontFamilies.bodySemiBold }]}>
+                    {formatIndonesianDate(x.recorded_at)}
+                  </Text>
+                  <Text style={[styles.body, { marginTop: 0 }]}>
+                    {x.wellbeing_note || '—'}
+                  </Text>
+                  {meals.length > 0 ? (
+                    <View style={{ gap: 2 }}>
+                      {meals.map((m, mi) => (
+                        <Text key={mi} style={[styles.bodySmall, { marginTop: 0 }]}>
+                          • {m?.name || 'Makanan'} ({m?.portions || 1} {m?.portion_unit || 'porsi'}
+                          {m?.calories_kcal != null ? `, ${m.calories_kcal} kkal` : ''})
+                        </Text>
+                      ))}
+                    </View>
+                  ) : null}
+                  {tagLabels.length > 0 ? (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                      {tagLabels.map((lbl, ti) => (
+                        <StatusBadge key={ti} label={lbl} variant="suggested" />
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              );
             })}
-          />
+          </View>
         </Card>
       )}
     </Page>

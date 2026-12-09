@@ -13,14 +13,13 @@ import {
   openGymInMaps,
 } from '../components/GymMapCard';
 import {
+  AccordionSection,
   Card,
   DarkHeroCard,
+  InfoList,
   PrimaryButton,
   SecondaryButton,
-  SimpleTable,
   StatusBadge,
-  TextField,
-  TechnicalLabel,
   uiStyles as styles,
 } from '../components/UI';
 import { useAuth } from '../state/AuthContext';
@@ -100,23 +99,30 @@ export function ProfileScreen({ navigation }) {
     <Page
       navigation={navigation}
       route={{ name: 'Profile' }}
-      eyebrow="AMBATUFIT / PROFIL KESEHATAN"
-      title="PROFIL KESEHATAN"
-      subtitle="Kelola data dan preferensi Anda"
+      title="Profil Kesehatan"
     >
       <DataState loading={r.loading} error={r.error} reload={r.reload} />
       {r.data && (
         <>
           <DarkHeroCard style={{ padding: 16, gap: 10 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <TechnicalLabel dark>PROFIL PENGGUNA</TechnicalLabel>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.cardTitle, { color: tokens.color.textOnDark, marginTop: 0 }]}>
+                  {rawName || 'Pengguna AmbatuFit'}
+                </Text>
+                <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark, marginTop: 0, fontFamily: fontFamilies.mono }]}>
+                  {username}
+                </Text>
+              </View>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Ubah Kata Sandi"
                 onPress={() => navigation.navigate(ROUTES.ChangePassword)}
                 style={{
+                  minHeight: 44,
+                  justifyContent: 'center',
                   paddingHorizontal: 12,
-                  paddingVertical: 6,
+                  paddingVertical: 8,
                   borderRadius: tokens.radius.sm,
                   borderWidth: 1,
                   borderColor: tokens.color.mutedOnDark,
@@ -124,154 +130,17 @@ export function ProfileScreen({ navigation }) {
                 }}
               >
                 <Text style={[styles.badgeText, { color: tokens.color.textOnDark }]}>
-                  Ubah Kata Sandi
+                  Ubah Sandi
                 </Text>
               </Pressable>
             </View>
-            <Text style={[styles.cardTitle, { color: tokens.color.textOnDark, marginTop: 0 }]}>
-              {rawName || 'Pengguna AmbatuFit'}
-            </Text>
-            <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark, marginTop: 0, fontFamily: fontFamilies.mono }]}>
-              {username}
-            </Text>
           </DarkHeroCard>
 
-          {pwdOpen && (
-            <Card compact style={{ gap: 10 }}>
-              <TechnicalLabel>KEAMANAN AKUN / UBAH KATA SANDI</TechnicalLabel>
-              <Text style={[styles.cardTitle, { marginTop: 0 }]}>Perbarui Kata Sandi Akun</Text>
-              <TextField
-                label="Kata sandi saat ini"
-                value={currentPassword}
-                onChangeText={setCurrentPassword}
-                placeholder="Masukkan kata sandi saat ini"
-                secureTextEntry
-              />
-              <TextField
-                label="Kata sandi baru (minimal 6 karakter)"
-                value={newPassword}
-                onChangeText={setNewPassword}
-                placeholder="Masukkan kata sandi baru"
-                secureTextEntry
-              />
-              <TextField
-                label="Konfirmasi kata sandi baru"
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                placeholder="Ulangi kata sandi baru"
-                secureTextEntry
-              />
-              {pwdError ? <Text accessibilityRole="alert" style={styles.error}>{pwdError}</Text> : null}
-              {pwdNotice ? <StatusBadge label={pwdNotice} variant="active" /> : null}
-              <PrimaryButton
-                title="Simpan Kata Sandi Baru"
-                onPress={handlePasswordChange}
-                loading={pwdBusy}
-              />
-            </Card>
-          )}
-
           <Card compact>
-            <TechnicalLabel>TUJUAN KESEHATAN</TechnicalLabel>
-            <Text style={[styles.cardTitle, { marginTop: 0 }]}>
-              {GOAL_LABEL_ID[p.health_goal] || p.health_goal || 'Kesejahteraan umum'}
+            <Text style={[styles.cardTitle, { marginTop: 0 }]}>Tujuan Kesehatan</Text>
+            <Text style={styles.body}>
+              {GOAL_LABEL_ID[p.health_goal] || 'Kesejahteraan umum'}
             </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-              {goalOptions.map((g) => (
-                <StatusBadge
-                  key={g.key}
-                  label={g.label}
-                  variant={p.health_goal === g.key ? 'tagSelected' : 'suggested'}
-                  onPress={() => navigation.navigate(ROUTES.HealthProfileEdit)}
-                />
-              ))}
-            </View>
-          </Card>
-
-          <Card compact>
-            <TechnicalLabel>PREFERENSI & DATA PERSONAL</TechnicalLabel>
-            <Text style={[styles.cardTitle, { marginTop: 0 }]}>Makanan, Aktivitas & Profil</Text>
-            <SimpleTable
-              headers={['Data Personal', 'Isi Saat Ini']}
-              rows={[
-                [
-                  'Usia & Jenis Kelamin',
-                  `${p.age_years != null ? `${p.age_years} tahun` : 'Belum diisi'} · ${
-                    p.sex_for_model === 'M'
-                      ? 'Laki-laki'
-                      : p.sex_for_model === 'F'
-                        ? 'Perempuan'
-                        : 'Tidak disebutkan'
-                  }`,
-                ],
-                [
-                  'Tinggi & Berat Badan',
-                  p.height_cm && p.weight_kg
-                    ? `${p.height_cm} cm · ${p.weight_kg} kg (IMT ${(
-                        p.weight_kg /
-                        ((p.height_cm / 100) ** 2)
-                      ).toFixed(1)})`
-                    : p.height_cm
-                      ? `${p.height_cm} cm`
-                      : p.weight_kg
-                        ? `${p.weight_kg} kg`
-                        : 'Belum diisi',
-                ],
-                ['Kota Domisili', p.city || 'Belum diisi'],
-                [
-                  'Tingkat Aktivitas Harian',
-                  {
-                    sedentary: 'Banyak duduk / depan layar',
-                    lightly_active: 'Aktif ringan (jalan sesekali)',
-                    moderately_active: 'Cukup aktif bergerak',
-                    very_active: 'Sangat aktif / fisik',
-                  }[p.daily_activity_level] || 'Belum diisi',
-                ],
-                [
-                  'Intensitas Olahraga Pilihan',
-                  {
-                    low: 'Ringan / santai',
-                    moderate: 'Sedang / terukur',
-                    vigorous: 'Tinggi / intensif',
-                  }[p.preferred_intensity] || 'Belum diisi',
-                ],
-                ['Jam Sibuk (Kuliah/Kerja)', p.busy_hours || 'Belum diisi'],
-                [
-                  'Waktu Luang Olahraga',
-                  {
-                    morning: 'Pagi (05.30 – 07.30)',
-                    afternoon: 'Sore (16.30 – 18.30)',
-                    evening: 'Malam (19.00 – 21.00)',
-                    weekend_focus: 'Fokus Akhir Pekan',
-                  }[p.preferred_workout_time] || 'Belum diisi',
-                ],
-                ['Jam Tidur Biasa', p.sleep_window || 'Belum diisi'],
-                ['Preferensi Makan', toHumanPrefList(p.dietary_preferences)],
-                ['Preferensi Olahraga', toHumanPrefList(p.activity_preferences)],
-                [
-                  'Riwayat Kondisi',
-                  Array.isArray(p.known_conditions) && p.known_conditions.length
-                    ? toHumanPrefList(p.known_conditions)
-                    : 'Tidak ada',
-                ],
-                [
-                  'Alergi Obat / Makanan',
-                  Array.isArray(p.allergies) && p.allergies.length
-                    ? p.allergies.join(', ')
-                    : 'Tidak ada tercatat',
-                ],
-              ]}
-            />
-            {p.personal_notes ? (
-              <View style={{ marginTop: 6, gap: 2 }}>
-                <TechnicalLabel>CATATAN DATA PERSONAL SAYA</TechnicalLabel>
-                <Text style={[styles.bodySmall, { marginTop: 0 }]}>{p.personal_notes}</Text>
-              </View>
-            ) : (
-              <Text style={[styles.bodySmall, { marginTop: 4 }]}>
-                Catatan data personal belum diisi — tambahkan rutinitas, jam tidur, atau pantangan pribadi agar rekomendasi AI lebih akurat.
-              </Text>
-            )}
             <PrimaryButton
               title="Edit Profil Kesehatan"
               accessibilityLabel="Ubah profil kesehatan"
@@ -280,19 +149,118 @@ export function ProfileScreen({ navigation }) {
             />
           </Card>
 
+          <AccordionSection
+            title="Data Personal & Preferensi"
+            summary={[
+              p.age_years != null ? `${p.age_years} tahun` : null,
+              p.city || null,
+              Array.isArray(p.dietary_preferences) && p.dietary_preferences.length > 0
+                ? toHumanPrefList(p.dietary_preferences)
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ') || 'Lihat rincian data kesehatan Anda'}
+          >
+            <InfoList
+              items={[
+                {
+                  label: 'Usia & Kelamin',
+                  value: `${p.age_years != null ? `${p.age_years} tahun` : 'Belum diisi'} · ${
+                    p.sex_for_model === 'M'
+                      ? 'Laki-laki'
+                      : p.sex_for_model === 'F'
+                        ? 'Perempuan'
+                        : 'Tidak disebutkan'
+                  }`,
+                },
+                {
+                  label: 'Tinggi & Berat',
+                  value: (() => {
+                    const h = Number(p.height_cm);
+                    const w = Number(p.weight_kg);
+                    const bmiVal = h > 0 && w > 0 ? w / (h / 100) ** 2 : NaN;
+                    if (Number.isFinite(bmiVal)) {
+                      const cat =
+                        bmiVal < 18.5
+                          ? 'Kurus'
+                          : bmiVal < 25
+                            ? 'Normal'
+                            : bmiVal < 30
+                              ? 'Berlebih'
+                              : 'Obesitas';
+                      return `${h} cm · ${w} kg (IMT ${bmiVal.toFixed(1)} · ${cat})`;
+                    }
+                    if (p.height_cm) return `${p.height_cm} cm`;
+                    if (p.weight_kg) return `${p.weight_kg} kg`;
+                    return 'Belum diisi';
+                  })(),
+                },
+                { label: 'Kota', value: p.city || 'Belum diisi' },
+                {
+                  label: 'Aktivitas Harian',
+                  value:
+                    {
+                      sedentary: 'Banyak duduk',
+                      lightly_active: 'Aktif ringan',
+                      moderately_active: 'Cukup aktif',
+                      very_active: 'Sangat aktif',
+                    }[p.daily_activity_level] || 'Belum diisi',
+                },
+                {
+                  label: 'Intensitas Olahraga',
+                  value:
+                    {
+                      low: 'Ringan',
+                      moderate: 'Sedang',
+                      vigorous: 'Tinggi',
+                    }[p.preferred_intensity] || 'Belum diisi',
+                },
+                { label: 'Jam Sibuk', value: p.busy_hours || 'Belum diisi' },
+                {
+                  label: 'Waktu Olahraga',
+                  value:
+                    {
+                      morning: 'Pagi (05.30–07.30)',
+                      afternoon: 'Sore (16.30–18.30)',
+                      evening: 'Malam (19.00–21.00)',
+                      weekend_focus: 'Akhir Pekan',
+                    }[p.preferred_workout_time] || 'Belum diisi',
+                },
+                { label: 'Jam Tidur', value: p.sleep_window || 'Belum diisi' },
+                { label: 'Preferensi Makanan', value: toHumanPrefList(p.dietary_preferences) },
+                { label: 'Preferensi Olahraga', value: toHumanPrefList(p.activity_preferences) },
+                {
+                  label: 'Riwayat Kondisi',
+                  value:
+                    Array.isArray(p.known_conditions) && p.known_conditions.length
+                      ? toHumanPrefList(p.known_conditions)
+                      : 'Tidak ada',
+                },
+                {
+                  label: 'Alergi',
+                  value:
+                    Array.isArray(p.allergies) && p.allergies.length
+                      ? p.allergies.join(', ')
+                      : 'Tidak ada',
+                },
+              ]}
+            />
+            {p.personal_notes ? (
+              <Text style={[styles.bodySmall, { marginTop: 4 }]}>{p.personal_notes}</Text>
+            ) : null}
+          </AccordionSection>
+
           <Card compact>
-            <TechnicalLabel>PRIVASI</TechnicalLabel>
-            <Text style={[styles.cardTitle, { marginTop: 0 }]}>Persetujuan berbagi</Text>
+            <Text style={[styles.cardTitle, { marginTop: 0 }]}>Privasi & Izin</Text>
             <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-              Informasi penilaian gejala hanya dibagikan atas persetujuan Anda.
+              Ringkasan penilaian gejala hanya dibagikan atas persetujuan Anda.
             </Text>
           </Card>
 
           <Card compact>
-            <TechnicalLabel>RIWAYAT & KONSULTASI</TechnicalLabel>
-            <Text style={[styles.cardTitle, { marginTop: 0 }]}>Riwayat & Pemesanan Saya</Text>
+            <Text style={[styles.cardTitle, { marginTop: 0 }]}>Riwayat & Pemesanan</Text>
             <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-              Lihat riwayat penilaian gejala dan jadwal konsultasi yang tersimpan.
+              Lihat riwayat penilaian dan jadwal konsultasi.
             </Text>
             <View style={{ gap: 8, marginTop: 4 }}>
               <SecondaryButton
@@ -314,7 +282,7 @@ export function ProfileScreen({ navigation }) {
             title="Keluar"
             onPress={() => {
               if (Platform.OS === 'web') {
-                if (typeof window === 'undefined' || !window.confirm || window.confirm('Anda akan keluar dari sesi ini.')) {
+                if (!globalThis.confirm || globalThis.confirm('Anda akan keluar dari sesi ini.')) {
                   auth.logout();
                 }
                 return;

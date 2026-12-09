@@ -153,7 +153,8 @@ export function buildMapsUrl(gym) {
   if (lat !== null && lng !== null) {
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`;
   }
-  const q = [gym.name, gym.address].filter(Boolean).join(', ');
+  const addrText = formatGymAddressText(gym.address, gym.city);
+  const q = [gym.name, addrText !== 'Alamat tidak tersedia' ? addrText : ''].filter(Boolean).join(', ');
   return q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : '';
 }
 
@@ -300,7 +301,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
 
   return (
     <Card>
-      <TechnicalLabel>PETA LOKASI GYM · OPENSTREETMAP & AMBATUMOVE</TechnicalLabel>
+      <TechnicalLabel>Peta Lokasi Gym · AmbatuMove</TechnicalLabel>
       <Text
         style={{
           fontFamily: fontFamilies.bodySemiBold,
@@ -427,6 +428,8 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
               <Pressable
                 key={gym.id}
                 onPress={() => handleSelectGym(gym.id)}
+                hitSlop={10}
+                accessibilityRole="button"
                 accessibilityLabel={`Pin ${index} ${gym.name}`}
                 style={{
                   position: 'absolute',
@@ -472,8 +475,8 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
               accessibilityRole="button"
               accessibilityLabel="Perbesar peta"
               style={{
-                width: 32,
-                height: 32,
+                width: 44,
+                height: 44,
                 borderRadius: 6,
                 backgroundColor: 'rgba(255,255,255,0.95)',
                 borderWidth: 1,
@@ -482,15 +485,15 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
                 justifyContent: 'center',
               }}
             >
-              <Text style={{ fontSize: 18, fontWeight: '700', color: tokens.color.text }}>+</Text>
+              <Text style={{ fontSize: 20, fontWeight: '700', color: tokens.color.text }}>+</Text>
             </Pressable>
             <Pressable
               onPress={() => setZoomOffset((z) => Math.max(z - 1, -4))}
               accessibilityRole="button"
               accessibilityLabel="Perkecil peta"
               style={{
-                width: 32,
-                height: 32,
+                width: 44,
+                height: 44,
                 borderRadius: 6,
                 backgroundColor: 'rgba(255,255,255,0.95)',
                 borderWidth: 1,
@@ -499,7 +502,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
                 justifyContent: 'center',
               }}
             >
-              <Text style={{ fontSize: 18, fontWeight: '700', color: tokens.color.text }}>−</Text>
+              <Text style={{ fontSize: 20, fontWeight: '700', color: tokens.color.text }}>−</Text>
             </Pressable>
           </View>
 
@@ -514,8 +517,10 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
                 position: 'absolute',
                 left: 8,
                 top: 8,
-                paddingVertical: 5,
-                paddingHorizontal: 9,
+                minHeight: 44,
+                justifyContent: 'center',
+                paddingVertical: 8,
+                paddingHorizontal: 12,
                 borderRadius: 6,
                 backgroundColor: 'rgba(255,255,255,0.95)',
                 borderWidth: 1,
@@ -526,7 +531,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
               <Text
                 style={{
                   fontFamily: fontFamilies.bodySemiBold,
-                  fontSize: 11,
+                  fontSize: 13,
                   color: tokens.color.text,
                 }}
               >
@@ -572,8 +577,10 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
                 accessibilityRole="button"
                 accessibilityState={{ selected: !!isSelected }}
                 style={{
-                  paddingVertical: 6,
-                  paddingHorizontal: 10,
+                  minHeight: 44,
+                  justifyContent: 'center',
+                  paddingVertical: 8,
+                  paddingHorizontal: 12,
                   borderRadius: tokens.radius.sm,
                   borderWidth: 1,
                   borderColor: isSelected ? tokens.color.text : tokens.color.border,
@@ -585,7 +592,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
                 <Text
                   style={{
                     fontFamily: fontFamilies.bodySemiBold,
-                    fontSize: 12,
+                    fontSize: 13,
                     color: tokens.color.text,
                   }}
                 >
@@ -611,32 +618,23 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
           <Text
             style={{
               fontFamily: fontFamilies.body,
-              fontSize: 13,
+              fontSize: 14,
+              lineHeight: 20,
               color: tokens.color.textMuted,
             }}
           >
-            {active.address || 'Alamat tidak tersedia'}
+            {formatGymAddressText(active.address, active.city)}
           </Text>
           {activeDist !== null ? (
             <Text
               style={{
                 fontFamily: fontFamilies.bodySemiBold,
-                fontSize: 12,
+                fontSize: 15,
+                lineHeight: 20,
                 color: tokens.color.accent,
               }}
             >
               Sekitar {activeDist} km dari lokasi Anda
-            </Text>
-          ) : null}
-          {typeof active.latitude === 'number' && typeof active.longitude === 'number' ? (
-            <Text
-              style={{
-                fontFamily: fontFamilies.mono,
-                fontSize: 11,
-                color: tokens.color.textMuted,
-              }}
-            >
-              Koordinat: {active.latitude.toFixed(5)}, {active.longitude.toFixed(5)}
             </Text>
           ) : null}
           <SecondaryButton

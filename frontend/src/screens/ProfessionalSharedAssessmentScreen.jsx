@@ -1,71 +1,32 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Image, Linking, Text, View, Pressable } from 'react-native';
+import React from 'react';
+import { Text } from 'react-native';
 import { ApiService } from '../services/ApiService';
-import { ROUTES } from '../navigation/routeNames';
-import { t } from '../theme/copy';
-import { tokens } from '../theme/tokens';
-import { fontFamilies } from '../theme/fonts';
-import { assets } from '../theme/assets';
 import {
-  GymMapCard,
-  getCurrentUserLocation,
-  haversineKm,
-  openGymInMaps,
-} from '../components/GymMapCard';
-import {
-  CameraBarcodeScanner,
+  AccordionSection,
   Card,
-  ConsentToggle,
-  EvidenceInput,
-  FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
-  PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
   SafetyNotice,
-  ScreenShell,
-  ScreenState,
-  SecondaryButton,
-  ServiceStatusNotice,
-  SimpleTable,
-  TextField,
-  TechnicalLabel,
-  cleanWebCitations,
-  formatIndonesianDate,
   formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
-import { useAuth } from '../state/AuthContext';
-import {
-  GOAL_LABEL_ID,
-  PREF_LABEL_ID,
-  PLAN_STATUS_LABEL_ID,
-  BPOM_SCAN_PRESETS,
-  toHumanPrefList,
-  records,
-  getError,
-  findMatchedAllergies,
-  useRemote,
-  guidanceReadiness,
-  DataState,
-  Page,
-} from './screenHelpers';
+import { useRemote, DataState, Page } from './screenHelpers';
 
 export function ProfessionalSharedAssessmentScreen({ navigation, route }) {
-  const id = route.params?.booking_id;
-  const r = useRemote(() => ApiService.professional.sharedAssessment(id), [id], navigation);
+  const id = route?.params?.booking_id;
+  const r = useRemote(
+    () =>
+      id
+        ? ApiService.professional.sharedAssessment(id)
+        : Promise.reject(new Error('ID pemesanan tidak tersedia.')),
+    [id],
+    navigation,
+  );
   const shared = r.data;
   const createdParts = shared?.created_at ? formatSlotDateParts(shared.created_at) : null;
   return (
     <Page
       navigation={navigation}
       route={route}
-      title="RINGKASAN PRA-KONSULTASI"
-      subtitle="Hanya untuk profesional dengan izin aktif"
+      title="Ringkasan Pra-Konsultasi"
     >
       <DataState loading={r.loading} error={r.error} reload={r.reload} />
       {shared && (
@@ -81,7 +42,6 @@ export function ProfessionalSharedAssessmentScreen({ navigation, route }) {
             }
           />
           <Card>
-            <TechnicalLabel>AKSES DENGAN IZIN · INTERNAL AMBATUFIT</TechnicalLabel>
             <Text style={styles.cardTitle}>Ringkasan Penilaian Pasien</Text>
             <Text style={styles.body}>{shared.summary || 'Ringkasan terbatas tersedia.'}</Text>
             {createdParts ? (
@@ -89,19 +49,19 @@ export function ProfessionalSharedAssessmentScreen({ navigation, route }) {
                 Dicatat: {createdParts.day}, {createdParts.date} · {createdParts.time}
               </Text>
             ) : null}
-            {shared.assessment_id ? (
-              <Text style={styles.bodySmall}>ID Penilaian: {shared.assessment_id}</Text>
-            ) : null}
           </Card>
           {Array.isArray(shared.general_information) && shared.general_information.length > 0 && (
-            <Card>
-              <TechnicalLabel>INFORMASI UMUM TERKAIT</TechnicalLabel>
+            <AccordionSection
+              title="Informasi Umum Terkait"
+              summary={shared.general_information[0]}
+              defaultOpen={shared.general_information.length <= 3}
+            >
               {shared.general_information.map((line, i) => (
-                <Text key={i} style={styles.bodySmall}>
+                <Text key={i} style={styles.body}>
                   • {line}
                 </Text>
               ))}
-            </Card>
+            </AccordionSection>
           )}
           {shared.disclaimer ? (
             <Text style={styles.bodySmall}>{shared.disclaimer}</Text>
@@ -111,6 +71,5 @@ export function ProfessionalSharedAssessmentScreen({ navigation, route }) {
     </Page>
   );
 }
-
 
 export default ProfessionalSharedAssessmentScreen;

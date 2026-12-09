@@ -1,38 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Image, Linking, Text, View, Pressable } from 'react-native';
+import React from 'react';
+import { Text, View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
-import { t } from '../theme/copy';
-import { tokens } from '../theme/tokens';
-import { fontFamilies } from '../theme/fonts';
-import { assets } from '../theme/assets';
 import {
-  GymMapCard,
-  getCurrentUserLocation,
-  haversineKm,
-  openGymInMaps,
-} from '../components/GymMapCard';
-import {
+  AccordionSection,
   Card,
+  OrganSystemVisual,
+  SafetyNotice,
   StatusBadge,
-  TechnicalLabel,
   uiStyles as styles,
 } from '../components/UI';
-import { useAuth } from '../state/AuthContext';
-import {
-  GOAL_LABEL_ID,
-  PREF_LABEL_ID,
-  PLAN_STATUS_LABEL_ID,
-  BPOM_SCAN_PRESETS,
-  toHumanPrefList,
-  records,
-  getError,
-  findMatchedAllergies,
-  useRemote,
-  guidanceReadiness,
-  DataState,
-  Page,
-} from './screenHelpers';
+import { useRemote, DataState, Page } from './screenHelpers';
 
 export function DiseaseDetailScreen({ navigation, route }) {
   const id = route?.params?.disease_id;
@@ -46,69 +24,79 @@ export function DiseaseDetailScreen({ navigation, route }) {
     <Page
       navigation={navigation}
       route={route || { name: ROUTES.DiseaseDetail }}
-      eyebrow="AMBATUFIT / DISEASE DETAIL"
-      title="INFORMASI PENYAKIT"
-      subtitle="Data bersumber terverifikasi (field kosong berarti belum tersedia di sumber)"
+      title="Detail Penyakit"
     >
       <DataState loading={r.loading} error={r.error} reload={r.reload} />
       {d && (
         <>
           <Card compact>
-            <StatusBadge
-              label={d.icd_code ? `ICD-10: ${d.icd_code}` : 'REFERENSI PENYAKIT'}
-              variant="info"
-            />
-            <Text style={[styles.cardTitle, { marginTop: 0 }]}>{d.indonesian_name || d.canonical_name}</Text>
-            <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-              Nama resmi / Inggris: {d.english_name || d.canonical_name}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+              <OrganSystemVisual icdCode={d.icd_code} size={50} />
+              <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                <StatusBadge
+                  label={d.icd_code ? `ICD-10 ${d.icd_code}` : 'Referensi'}
+                  variant="info"
+                />
+                <Text style={[styles.cardTitle, { marginTop: 0 }]}>{d.indonesian_name || d.canonical_name}</Text>
+                {d.english_name ? (
+                  <Text style={[styles.bodySmall, { marginTop: 0 }]}>{d.english_name}</Text>
+                ) : null}
+              </View>
+            </View>
             {(d.synonyms || []).length > 0 && (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
-                {d.synonyms.map((syn, idx) => (
+                {d.synonyms.slice(0, 4).map((syn, idx) => (
                   <StatusBadge key={`syn-${idx}`} label={syn} variant="suggested" />
                 ))}
               </View>
             )}
-            {(d.lay_terms || []).length > 0 && (
-              <Text style={[styles.bodySmall, { marginTop: 2 }]}>
-                Istilah awam: {d.lay_terms.join(', ')}
-              </Text>
-            )}
           </Card>
-          <Card compact>
-            <TechnicalLabel>RINGKASAN</TechnicalLabel>
-            <Text style={[styles.body, { marginTop: 0 }]}>
-              {d.short_description || 'Belum tersedia pada sumber terverifikasi.'}
-            </Text>
-          </Card>
-          <Card compact>
-            <TechnicalLabel>GEJALA TERKAIT SUMBER</TechnicalLabel>
-            <Text style={[styles.body, { marginTop: 0 }]}>
-              {d.symptoms || 'Belum tersedia secara terstruktur dari sumber.'}
-            </Text>
-          </Card>
-          <Card compact>
-            <TechnicalLabel>PENYEBAB & PENCEGAHAN</TechnicalLabel>
-            <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-              Penyebab: {d.causes || 'Belum tersedia dari sumber klinis terindeks.'}
-            </Text>
-            <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-              Faktor risiko: {d.risk_factors || 'Belum tersedia dari sumber klinis terindeks.'}
-            </Text>
-          </Card>
-          <Card compact>
-            <TechnicalLabel>SUMBER REFERENSI</TechnicalLabel>
-            {(d.source_references || []).map((s, idx) => (
-              <Text key={idx} style={[styles.bodySmall, { marginTop: 0 }]}>
-                • [{s.source_id}] {s.title} ({s.url})
-              </Text>
-            ))}
-          </Card>
+          {d.short_description ? (
+            <Card compact>
+              <Text style={styles.cardTitle}>Ringkasan</Text>
+              <Text style={[styles.body, { marginTop: 0 }]}>{d.short_description}</Text>
+            </Card>
+          ) : null}
+          {d.symptoms ? (
+            <Card compact>
+              <Text style={styles.cardTitle}>Gejala</Text>
+              <Text style={[styles.body, { marginTop: 0 }]}>{d.symptoms}</Text>
+            </Card>
+          ) : null}
+          {d.causes || d.risk_factors || d.prevention_management ? (
+            <AccordionSection
+              title="Penyebab, Risiko & Pencegahan"
+              summary={d.causes || d.risk_factors || d.prevention_management}
+            >
+              {d.causes ? <Text style={styles.body}>Penyebab: {d.causes}</Text> : null}
+              {d.risk_factors ? <Text style={styles.body}>Faktor risiko: {d.risk_factors}</Text> : null}
+              {d.prevention_management ? (
+                <Text style={styles.body}>Pencegahan: {d.prevention_management}</Text>
+              ) : null}
+            </AccordionSection>
+          ) : null}
+          {(d.source_references || [])
+            .map((s) => (typeof s === 'string' ? s.trim() : s?.title || s?.name || s?.url || ''))
+            .filter(Boolean).length > 0 ? (
+            <AccordionSection title="Sumber Referensi">
+              {(d.source_references || [])
+                .map((s) => (typeof s === 'string' ? s.trim() : s?.title || s?.name || s?.url || ''))
+                .filter(Boolean)
+                .map((label, idx) => (
+                  <Text key={idx} style={[styles.bodySmall, { marginTop: 0 }]}>
+                    • {label}
+                  </Text>
+                ))}
+            </AccordionSection>
+          ) : null}
+          <SafetyNotice
+            level="info"
+            message={d.disclaimer || 'Informasi ini bersifat edukatif dan bukan pengganti diagnosis dokter.'}
+          />
         </>
       )}
     </Page>
   );
 }
-
 
 export default DiseaseDetailScreen;

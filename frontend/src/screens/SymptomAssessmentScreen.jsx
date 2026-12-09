@@ -192,7 +192,8 @@ export function SymptomAssessmentScreen({ navigation }) {
       ? `Gejala cepat dipilih: ${selectedPresetLabels.join(', ')}`
       : '';
     const severityText = severity ? `Tingkat keparahan: ${severity}` : '';
-    const combinedText = [freeText.trim(), presetText, severityText, notes.trim()]
+    const extraNotes = notes.trim() && notes.trim() !== freeText.trim() ? notes.trim() : '';
+    const combinedText = [freeText.trim(), presetText, severityText, extraNotes]
       .filter(Boolean)
       .join('. ');
     if (!entries.length && combinedText) {
@@ -243,28 +244,21 @@ export function SymptomAssessmentScreen({ navigation }) {
     <Page
       navigation={navigation}
       route={{ name: 'SymptomAssessment' }}
-      eyebrow="AMBATUFIT / CEK GEJALA CEPAT"
-      title="CEK GEJALA"
-      subtitle="Cukup ceritakan keluhan atau tap gejala yang dirasakan — cepat tanpa puluhan pertanyaan"
+      title="Cek Gejala"
     >
       <SafetyNotice level="review_recommended" message={t('assessment.disclaimer')} />
 
       <Card dark>
-        <TechnicalLabel dark>LANGKAH 1 · CERITAKAN KELUHAN ANDA</TechnicalLabel>
         <Text style={[styles.cardTitle, { color: tokens.color.textOnDark }]}>
-          Tulis dengan bahasa sehari-hari
-        </Text>
-        <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark }]}>
-          Ketik apa yang Anda rasakan, atau langsung tap gejala cepat di bawah. AI Gemini akan
-          membantu merangkum dan memberi panduan awal.
+          Ceritakan keluhan Anda
         </Text>
         <TextField
           dark
-          label="Keluhan yang Anda rasakan"
+          label="Keluhan yang dirasakan"
           value={freeText}
           onChangeText={setFreeText}
           multiline
-          placeholder="Contoh: Demam sejak 2 hari, tenggorokan gatal, badan pegal, dan sedikit mual."
+          placeholder="Contoh: Demam 2 hari, tenggorokan gatal, badan pegal."
         />
         <PrimaryButton
           title="Kenali Gejala dari Cerita Saya"
@@ -273,17 +267,50 @@ export function SymptomAssessmentScreen({ navigation }) {
           disabled={remote.loading}
         />
         {aiPreview && (
-          <View style={{ marginTop: 8, gap: 4 }}>
-            <TechnicalLabel dark>GEJALA YANG DIKENALI</TechnicalLabel>
-            <Text style={[styles.bodySmall, { color: tokens.color.textOnDark }]}>
-              Gejala terkait:{' '}
-              {[
-                ...(aiPreview.matched_descriptions || []),
-                ...(aiPreview.general_concepts || []),
-              ].join(' · ') || 'Keluhan umum dicatat'}
+          <View style={{ marginTop: 8, gap: 6 }}>
+            <Text style={[styles.bodySmall, { color: tokens.color.textOnDark, marginTop: 0 }]}>
+              Gejala dikenali:
             </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {(() => {
+                const detected = [
+                  ...(aiPreview.matched_descriptions || []),
+                  ...(aiPreview.general_concepts || []),
+                ]
+                  .map((item) =>
+                    typeof item === 'string'
+                      ? item
+                      : item?.label || item?.name || item?.description || '',
+                  )
+                  .filter(Boolean);
+                const labels = detected.length ? detected : ['Keluhan umum dicatat'];
+                return labels.map((lbl, idx) => (
+                  <View
+                    key={`ai-${idx}`}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 4,
+                      borderRadius: tokens.radius.pill,
+                      backgroundColor: tokens.color.surfaceDarkRaised,
+                      borderWidth: 1,
+                      borderColor: tokens.color.mutedOnDark,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: fontFamilies.bodyMedium,
+                        fontSize: 13,
+                        color: tokens.color.textOnDark,
+                      }}
+                    >
+                      {lbl}
+                    </Text>
+                  </View>
+                ));
+              })()}
+            </View>
             {aiPreview.preview_analysis?.summary ? (
-              <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark }]}>
+              <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark, marginTop: 0 }]}>
                 {aiPreview.preview_analysis.summary}
               </Text>
             ) : null}
@@ -292,8 +319,7 @@ export function SymptomAssessmentScreen({ navigation }) {
       </Card>
 
       <Card>
-        <TechnicalLabel>LANGKAH 2 · PILIH GEJALA CEPAT (1-TAP)</TechnicalLabel>
-        <Text style={styles.cardTitle}>Tap gejala yang sedang Anda alami</Text>
+        <Text style={styles.cardTitle}>Pilih gejala cepat</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {QUICK_SYMPTOM_PRESETS.map((preset) => {
             const active = selectedPresetLabels.includes(preset.label);
@@ -304,8 +330,10 @@ export function SymptomAssessmentScreen({ navigation }) {
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
                 style={{
-                  paddingVertical: 8,
-                  paddingHorizontal: 12,
+                  minHeight: 44,
+                  justifyContent: 'center',
+                  paddingVertical: 10,
+                  paddingHorizontal: 14,
                   borderRadius: tokens.radius.sm,
                   borderWidth: 1,
                   borderColor: active ? tokens.color.text : tokens.color.border,
@@ -315,7 +343,7 @@ export function SymptomAssessmentScreen({ navigation }) {
                 <Text
                   style={{
                     fontFamily: fontFamilies.bodySemiBold,
-                    fontSize: 13,
+                    fontSize: 14,
                     color: tokens.color.text,
                   }}
                 >
@@ -350,6 +378,9 @@ export function SymptomAssessmentScreen({ navigation }) {
               onChangeText={setSearch}
               placeholder="Contoh: migrain, kembung, bengkak, alergi"
             />
+            {search.trim() && searchedEvidences.length === 0 ? (
+              <Text style={styles.bodySmall}>Gejala tidak ditemukan. Coba kata kunci lain.</Text>
+            ) : null}
             {searchedEvidences.map((item) => {
               const children = followUpsByParent[item.evidence_code] || [];
               const showFollowUps = answers[item.evidence_code] === true && children.length > 0;
@@ -396,11 +427,10 @@ export function SymptomAssessmentScreen({ navigation }) {
       )}
 
       <Card>
-        <TechnicalLabel>LANGKAH 3 · DURASI & TINGKAT KELUHAN</TechnicalLabel>
-        <Text style={styles.bodySmall}>Sudah berapa lama keluhan berlangsung?</Text>
+        <Text style={styles.cardTitle}>Durasi & tingkat keluhan</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {[
-            ['1', 'Hari ini (1 hr)'],
+            ['1', 'Hari ini (1 hari)'],
             ['3', '2–3 hari'],
             ['7', '4–7 hari'],
             ['14', '> 1 minggu'],

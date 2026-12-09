@@ -1,59 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Image, Linking, Text, View, Pressable } from 'react-native';
+import React, { useState } from 'react';
+import { Alert, Text, View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
-import { t } from '../theme/copy';
-import { tokens } from '../theme/tokens';
-import { fontFamilies } from '../theme/fonts';
-import { assets } from '../theme/assets';
 import {
-  GymMapCard,
-  getCurrentUserLocation,
-  haversineKm,
-  openGymInMaps,
-} from '../components/GymMapCard';
-import {
-  CameraBarcodeScanner,
   Card,
   ConsentToggle,
-  EvidenceInput,
-  FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
   PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
-  SafetyNotice,
-  ScreenShell,
-  ScreenState,
   SecondaryButton,
-  ServiceStatusNotice,
-  SimpleTable,
-  TextField,
-  TechnicalLabel,
-  cleanWebCitations,
   formatIndonesianDate,
   formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
-import { useAuth } from '../state/AuthContext';
-import {
-  GOAL_LABEL_ID,
-  PREF_LABEL_ID,
-  PLAN_STATUS_LABEL_ID,
-  BPOM_SCAN_PRESETS,
-  toHumanPrefList,
-  records,
-  getError,
-  findMatchedAllergies,
-  useRemote,
-  guidanceReadiness,
-  DataState,
-  Page,
-} from './screenHelpers';
+import { getError, humanizeSpecialty, Page } from './screenHelpers';
 
 export function BookingScreen({ navigation, route }) {
   const {
@@ -66,8 +24,8 @@ export function BookingScreen({ navigation, route }) {
     assessment_id,
   } = route.params || {};
   const slotParts = slot_starts_at ? formatSlotDateParts(slot_starts_at, slot_ends_at) : null;
-  const isCalComSlot = String(slot_id || '').startsWith('calcom:');
   const [share, setShare] = useState(false),
+    [expiryDaysSelected, setExpiryDaysSelected] = useState(7),
     [expiry, setExpiry] = useState(() => new Date(Date.now() + 7 * 86400000).toISOString()),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -78,6 +36,7 @@ export function BookingScreen({ navigation, route }) {
     }
   };
   const setExpiryDays = (days) => {
+    setExpiryDaysSelected(days);
     setExpiry(new Date(Date.now() + days * 86400000).toISOString());
   };
   const submit = async () => {
@@ -90,7 +49,7 @@ export function BookingScreen({ navigation, route }) {
       (!assessment_id || !Number.isFinite(Date.parse(expiry)) || Date.parse(expiry) <= Date.now())
     ) {
       setError(
-        'Untuk berbagi ringkasan, pilih penilaian dan masukkan masa berlaku izin di waktu mendatang.',
+        'Untuk berbagi ringkasan, pilih penilaian dan masa berlaku izin di waktu mendatang.',
       );
       return;
     }
@@ -124,64 +83,54 @@ export function BookingScreen({ navigation, route }) {
     <Page
       navigation={navigation}
       route={route}
-      title="PESAN KONSULTASI"
-      subtitle="Tinjau jadwal dan izin berbagi informasi"
+      title="Pesan Konsultasi"
     >
       <Card>
-        <TechnicalLabel>
-          {isCalComSlot ? 'APPOINTMENT · CAL.COM EXTERNAL' : 'APPOINTMENT'}
-        </TechnicalLabel>
         <Text style={styles.cardTitle}>
           {professional_name || 'Konfirmasi waktu konsultasi'}
         </Text>
         {professional_specialty ? (
-          <Text style={styles.bodySmall}>
-            Spesialisasi: {professional_specialty === 'dietitian' ? 'Ahli Gizi' : 'Dokter'}
-          </Text>
+          <Text style={styles.bodySmall}>{humanizeSpecialty(professional_specialty)}</Text>
         ) : null}
         {slotParts ? (
           <Text style={styles.body}>
             {slotParts.day}, {slotParts.date} · {slotParts.time}
           </Text>
         ) : (
-          <Text style={styles.bodySmall}>
-            Jadwal dipilih dari waktu yang dikembalikan layanan.
-          </Text>
+          <Text style={styles.bodySmall}>Jadwal sesuai pilihan Anda.</Text>
         )}
       </Card>
       <Card>
-        <TechnicalLabel>CONSENT / OPTIONAL</TechnicalLabel>
         <Text style={styles.cardTitle}>Izin Berbagi Ringkasan</Text>
-        <ConsentToggle value={share} onChange={handleToggleShare} />
         <Text style={styles.bodySmall}>
-          Persetujuan berlaku hanya untuk penilaian, profesional, dan pemesanan ini. Dapat dicabut.
+          • Penerima: {professional_name || 'Profesional pilihan Anda'}{'\n'}
+          • Data: Ringkasan penilaian awal terpilih{'\n'}
+          • Lingkup: Hanya untuk konsultasi ini (dapat dicabut)
         </Text>
-        {share && assessment_id ? (
+        <ConsentToggle value={share} onChange={handleToggleShare} />
+        {!assessment_id ? (
+          <Text style={styles.bodySmall}>
+            Tidak ada penilaian terpilih. Pemesanan tetap dapat dilanjutkan tanpa berbagi ringkasan.
+          </Text>
+        ) : share ? (
           <View style={{ gap: 8 }}>
+            <Text style={styles.bodySmall}>
+              Berlaku hingga: {formatIndonesianDate(expiry) || '+7 hari'}
+            </Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {[3, 7, 14].map((d) => (
                 <SecondaryButton
                   key={d}
+                  selected={expiryDaysSelected === d}
+                  style={{ width: undefined, minHeight: 44 }}
                   title={`+${d} hari`}
                   onPress={() => setExpiryDays(d)}
                 />
               ))}
             </View>
-            <TextField
-              label="Berlaku hingga (ISO 8601)"
-              value={expiry}
-              onChangeText={setExpiry}
-              placeholder="2026-12-01T12:00:00Z"
-            />
           </View>
         ) : null}
       </Card>
-      {!assessment_id && (
-        <Text style={styles.bodySmall}>
-          Tidak ada penilaian yang dipilih untuk dibagikan. Pemesanan dapat dilanjutkan tanpa
-          berbagi ringkasan.
-        </Text>
-      )}
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {error}

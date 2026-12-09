@@ -7,5 +7,5 @@ test('urgent safety notice has explicit accessible alert', () => {
     <SafetyNotice level="urgent" message="Gejala mungkin memerlukan pertolongan medis segera." />,
   );
   expect(view.UNSAFE_getByType(View).props.accessibilityRole).toBe('alert');
-  expect(screen.getByText('PENTING: BANTUAN MEDIS')).toBeTruthy();
+  expect(screen.getByText('Penting: Bantuan Medis')).toBeTruthy();
 });

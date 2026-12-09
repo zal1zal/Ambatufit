@@ -1,116 +1,98 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Image, Linking, Text, View, Pressable } from 'react-native';
+import React, { useState } from 'react';
+import { Alert, Platform, Text } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
-import { t } from '../theme/copy';
-import { tokens } from '../theme/tokens';
-import { fontFamilies } from '../theme/fonts';
-import { assets } from '../theme/assets';
 import {
-  GymMapCard,
-  getCurrentUserLocation,
-  haversineKm,
-  openGymInMaps,
-} from '../components/GymMapCard';
-import {
-  CameraBarcodeScanner,
   Card,
-  ConsentToggle,
-  EvidenceInput,
-  FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
+  EmptyStateIllustration,
   PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
-  SafetyNotice,
-  ScreenShell,
-  ScreenState,
   SecondaryButton,
-  ServiceStatusNotice,
-  SimpleTable,
-  TextField,
-  TechnicalLabel,
-  cleanWebCitations,
-  formatIndonesianDate,
+  StatusBadge,
   formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
 import { useAuth } from '../state/AuthContext';
-import {
-  GOAL_LABEL_ID,
-  PREF_LABEL_ID,
-  PLAN_STATUS_LABEL_ID,
-  BPOM_SCAN_PRESETS,
-  toHumanPrefList,
-  records,
-  getError,
-  findMatchedAllergies,
-  useRemote,
-  guidanceReadiness,
-  DataState,
-  Page,
-} from './screenHelpers';
+import { humanizeBookingStatus, records, getError, useRemote, DataState, Page } from './screenHelpers';
 
 export function MyBookingsScreen({ navigation, route }) {
   const { user } = useAuth();
   const r = useRemote(() => ApiService.bookings.list(), [], navigation);
+  const [revokingId, setRevokingId] = useState(null);
   const items = records(r.data);
   const isProfessional = user?.role === 'professional';
   return (
     <Page
       navigation={navigation}
       route={route}
-      title="RIWAYAT KONSULTASI"
-      subtitle="Daftar pemesanan dan status janji"
+      title="Riwayat Konsultasi"
     >
+      {!r.loading && !r.error && !items.length ? (
+        <EmptyStateIllustration kind="bookings" size={124} />
+      ) : null}
       <DataState
         loading={r.loading}
         error={r.error}
         reload={r.reload}
-        empty={
-          items.length
-            ? ''
-            : 'Belum ada pemesanan. Pilih tenaga profesional untuk membuat janji konsultasi.'
-        }
+        empty={items.length ? '' : 'Belum ada pemesanan konsultasi.'}
       />
       {items.map((x) => {
         const rawStart = x.starts_at || x.scheduled_at;
         const slotParts = rawStart ? formatSlotDateParts(rawStart, x.ends_at) : null;
+        const st = String(x.status || '').toLowerCase();
+        const badgeVariant =
+          st === 'cancelled'
+            ? 'urgent'
+            : st === 'pending'
+              ? 'warning'
+              : st === 'completed'
+                ? 'info'
+                : 'active';
         return (
           <Card key={x.id}>
-            <TechnicalLabel>
-              {(x.status || 'PEMESANAN').toUpperCase()}
-              {x.external_provider ? ` · ${String(x.external_provider).toUpperCase()}` : ''}
-            </TechnicalLabel>
-            <Text style={styles.cardTitle}>{x.professional_name || x.professional_id}</Text>
+            <StatusBadge
+              label={humanizeBookingStatus(x.status)}
+              variant={badgeVariant}
+            />
+            <Text style={styles.cardTitle}>{x.professional_name || 'Tenaga Profesional'}</Text>
             <Text style={styles.body}>
               {slotParts
                 ? `${slotParts.day}, ${slotParts.date} · ${slotParts.time}`
-                : rawStart || x.slot_id}
+                : 'Jadwal tersimpan'}
             </Text>
-            {x.external_booking_id ? (
-              <Text style={styles.bodySmall}>
-                Referensi jadwal eksternal: {x.external_booking_id}
-              </Text>
-            ) : null}
             {x.consent_id ? (
               <>
-                <Text style={styles.bodySmall}>
-                  Izin berbagi ringkasan penilaian aktif untuk konsultasi ini.
-                </Text>
+                <Text style={styles.bodySmall}>Izin berbagi ringkasan penilaian aktif.</Text>
                 <SecondaryButton
-                  title="Cabut izin berbagi"
-                  onPress={async () => {
-                    try {
-                      await ApiService.consents.revokeAssessmentSharing(x.consent_id);
-                      r.reload();
-                    } catch (e) {
-                      Alert.alert('Izin belum dicabut', getError(e));
+                  title={revokingId === x.consent_id ? 'Mencabut izin...' : 'Cabut izin berbagi'}
+                  disabled={revokingId === x.consent_id}
+                  onPress={() => {
+                    const doRevoke = async () => {
+                      setRevokingId(x.consent_id);
+                      try {
+                        await ApiService.consents.revokeAssessmentSharing(x.consent_id);
+                        r.reload();
+                      } catch (e) {
+                        const msg = getError(e);
+                        if (Platform.OS === 'web' && globalThis.alert) globalThis.alert(msg);
+                        else Alert.alert('Izin belum dicabut', msg);
+                      } finally {
+                        setRevokingId(null);
+                      }
+                    };
+                    if (Platform.OS === 'web') {
+                      if (!globalThis.confirm || globalThis.confirm('Cabut izin berbagi ringkasan penilaian ini?')) {
+                        doRevoke();
+                      }
+                      return;
                     }
+                    Alert.alert(
+                      'Cabut izin berbagi?',
+                      'Profesional tidak lagi dapat mengakses ringkasan penilaian ini.',
+                      [
+                        { text: 'Batal', style: 'cancel' },
+                        { text: 'Cabut Izin', style: 'destructive', onPress: doRevoke },
+                      ],
+                    );
                   }}
                 />
               </>

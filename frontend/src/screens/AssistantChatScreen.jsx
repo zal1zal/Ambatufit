@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Image, Linking, Text, View, Pressable } from 'react-native';
+import { AccessibilityInfo, Alert, Image, Linking, Platform, Text, View, Pressable } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import { t } from '../theme/copy';
@@ -13,6 +13,7 @@ import {
   openGymInMaps,
 } from '../components/GymMapCard';
 import {
+  AccordionSection,
   Card,
   FormattedText,
   PrimaryButton,
@@ -44,6 +45,8 @@ export function AssistantChatScreen({ navigation, route }) {
   const convList = useRemote(() => ApiService.conversations.list(), [], navigation);
   const [activeConvId, setActiveConvId] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesError, setMessagesError] = useState('');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -60,6 +63,8 @@ export function AssistantChatScreen({ navigation, route }) {
   useEffect(() => {
     if (!activeConvId) {
       setMessages([]);
+      setMessagesLoading(false);
+      setMessagesError('');
       return;
     }
     if (skipFetchForConv.current === activeConvId) {
@@ -67,12 +72,19 @@ export function AssistantChatScreen({ navigation, route }) {
       return;
     }
     let mounted = true;
+    setMessagesLoading(true);
+    setMessagesError('');
     ApiService.conversations
       .messages(activeConvId)
       .then((res) => {
         if (mounted) setMessages(res.items || []);
       })
-      .catch(() => {});
+      .catch((e) => {
+        if (mounted) setMessagesError(getError(e));
+      })
+      .finally(() => {
+        if (mounted) setMessagesLoading(false);
+      });
     return () => {
       mounted = false;
     };
@@ -150,23 +162,18 @@ export function AssistantChatScreen({ navigation, route }) {
     <Page
       navigation={navigation}
       route={route || { name: ROUTES.AssistantChat }}
-      eyebrow="AMBATUFIT / ASISTEN KESEHATAN"
-      title="ASISTEN KESEHATAN"
-      subtitle="Tanya jawab kesehatan dengan bahasa yang jelas dan mudah dibaca"
+      title="Asisten Kesehatan"
     >
-      <Card>
-        <TechnicalLabel>RIWAYAT PERCAKAPAN ({convs.length})</TechnicalLabel>
+      <AccordionSection
+        title={`Riwayat Percakapan (${convs.length})`}
+        summary="Buka atau buat percakapan baru"
+      >
         <SecondaryButton
-          title="+ Buat Percakapan Baru"
+          title="+ Percakapan Baru"
           disabled={!canStartNew}
           onPress={startNew}
         />
-        {!canStartNew && (
-          <Text style={styles.bodySmall}>
-            Percakapan baru hanya dapat dibuat setelah Anda mengirim minimal satu pesan pada percakapan saat ini.
-          </Text>
-        )}
-        <View style={{ gap: 8, marginTop: 8 }}>
+        <View style={{ gap: 8, marginTop: 4 }}>
           {convs.map((c) => {
             const isSelected = c.id === activeConvId;
             return (
@@ -183,7 +190,10 @@ export function AssistantChatScreen({ navigation, route }) {
                   backgroundColor: isSelected ? tokens.color.warningBackground : tokens.color.surface,
                 }}
               >
-                <Pressable onPress={() => setActiveConvId(c.id)} style={{ flex: 1 }}>
+                <Pressable
+                  onPress={() => setActiveConvId(c.id)}
+                  style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}
+                >
                   <Text
                     style={{
                       fontFamily: isSelected ? fontFamilies.bodySemiBold : fontFamilies.body,
@@ -197,10 +207,23 @@ export function AssistantChatScreen({ navigation, route }) {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Hapus ${c.title}`}
-                  onPress={() => removeConversation(c.id)}
+                  onPress={() => {
+                    if (Platform.OS === 'web') {
+                      if (!globalThis.confirm || globalThis.confirm(`Hapus percakapan "${c.title}"?`)) {
+                        removeConversation(c.id);
+                      }
+                      return;
+                    }
+                    Alert.alert('Hapus percakapan?', `Percakapan "${c.title}" akan dihapus.`, [
+                      { text: 'Batal', style: 'cancel' },
+                      { text: 'Hapus', style: 'destructive', onPress: () => removeConversation(c.id) },
+                    ]);
+                  }}
                   style={{
-                    paddingVertical: 6,
-                    paddingHorizontal: 10,
+                    minHeight: 44,
+                    justifyContent: 'center',
+                    paddingVertical: 8,
+                    paddingHorizontal: 12,
                     borderRadius: tokens.radius.sm,
                     borderWidth: 1,
                     borderColor: tokens.color.danger,
@@ -215,12 +238,18 @@ export function AssistantChatScreen({ navigation, route }) {
             );
           })}
         </View>
-      </Card>
+      </AccordionSection>
 
-      {messages.length === 0 ? (
+      <DataState loading={convList.loading} error={convList.error} reload={convList.reload} />
+      {messagesLoading ? (
+        <Text style={styles.bodySmall}>Memuat pesan percakapan...</Text>
+      ) : null}
+      {messagesError ? <Text style={styles.error}>{messagesError}</Text> : null}
+
+      {!messagesLoading && !messagesError && messages.length === 0 ? (
         <ScreenState
-          title="Mulai percakapan kesehatan"
-          message="Contoh: 'Apa itu diabetes melitus?', lalu lanjutkan dengan 'Apa penyebabnya?', 'Jelaskan lebih sederhana', atau tanyakan obat dan gaya hidup sehat."
+          title="Mulai percakapan"
+          message="Tanyakan gejala, obat, atau gaya hidup sehat."
         />
       ) : null}
 
@@ -262,68 +291,65 @@ export function AssistantChatScreen({ navigation, route }) {
                     },
             ]}
           >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <TechnicalLabel
-                dark={isUser}
-                style={isSafetyAlert ? { color: tokens.color.danger } : null}
-              >
-                {isUser
-                  ? 'PERTANYAAN ANDA'
-                  : isSafetyAlert
-                    ? 'PERINGATAN KEAMANAN'
-                    : 'JAWABAN ASISTEN'}
-              </TechnicalLabel>
-              {isSafetyAlert ? <StatusBadge label="Urgent" variant="urgent" /> : null}
-            </View>
+            {isSafetyAlert ? (
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <TechnicalLabel style={{ color: tokens.color.danger }}>
+                  Peringatan Keamanan
+                </TechnicalLabel>
+                <StatusBadge label="Darurat" variant="urgent" />
+              </View>
+            ) : null}
             <FormattedText text={m.content} dark={isUser} />
             {webRefs.length > 0 && (
               <View style={{ marginTop: 4, gap: 6 }}>
-                <TechnicalLabel dark={isUser}>REFERENSI INTERNET</TechnicalLabel>
                 {webRefs.map((cit, idx) => (
-                  <View
+                  <Pressable
                     key={`${m.id}-c${idx}`}
+                    accessibilityRole="link"
+                    onPress={() => {
+                      if (cit.url) Linking.openURL(cit.url).catch(() => {});
+                    }}
                     style={{
-                      paddingVertical: 6,
-                      paddingHorizontal: 10,
+                      minHeight: 44,
+                      justifyContent: 'center',
+                      paddingVertical: 8,
+                      paddingHorizontal: 12,
                       borderRadius: tokens.radius.sm,
                       backgroundColor: tokens.color.accentBackground,
                     }}
                   >
-                    <Text style={[styles.bodySmall, { color: tokens.color.accent, marginTop: 0 }]}>
-                      • Sumber Internet: {cit.title} — {cit.url}
+                    <Text style={[styles.bodySmall, { color: tokens.color.accent, marginTop: 0, fontFamily: fontFamilies.bodySemiBold }]}>
+                      {cit.title} ↗
                     </Text>
-                  </View>
+                  </Pressable>
                 ))}
               </View>
             )}
             {suggestedEntities.length > 0 && (
-              <View style={{ marginTop: 4, gap: 6 }}>
-                <TechnicalLabel dark={isUser}>TOPIK TERKAIT</TechnicalLabel>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {suggestedEntities.map((ent, idx) => {
-                    const label =
-                      typeof ent === 'string'
-                        ? ent
-                        : ent?.label || ent?.name || ent?.indonesian_name || ent?.canonical_name || '';
-                    if (!label) return null;
-                    return (
-                      <StatusBadge
-                        key={`${m.id}-e${idx}`}
-                        label={label}
-                        variant="suggested"
-                        onPress={() => {
-                          if (ent?.type === 'disease' && ent?.id) {
-                            navigation.navigate(ROUTES.DiseaseDetail, { disease_id: ent.id });
-                          } else if (ent?.type === 'medication' && ent?.id) {
-                            navigation.navigate(ROUTES.MedicationDetail, { medication_id: ent.id });
-                          } else {
-                            setInput(`Jelaskan lebih lanjut tentang ${label}`);
-                          }
-                        }}
-                      />
-                    );
-                  })}
-                </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                {suggestedEntities.map((ent, idx) => {
+                  const label =
+                    typeof ent === 'string'
+                      ? ent
+                      : ent?.label || ent?.name || ent?.indonesian_name || ent?.canonical_name || '';
+                  if (!label) return null;
+                  return (
+                    <StatusBadge
+                      key={`${m.id}-e${idx}`}
+                      label={label}
+                      variant="suggested"
+                      onPress={() => {
+                        if (ent?.type === 'disease' && ent?.id) {
+                          navigation.navigate(ROUTES.DiseaseDetail, { disease_id: ent.id });
+                        } else if (ent?.type === 'medication' && ent?.id) {
+                          navigation.navigate(ROUTES.MedicationDetail, { medication_id: ent.id });
+                        } else {
+                          setInput(`Jelaskan lebih lanjut tentang ${label}`);
+                        }
+                      }}
+                    />
+                  );
+                })}
               </View>
             )}
           </View>

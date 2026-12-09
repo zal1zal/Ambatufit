@@ -1,59 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Image, Linking, Text, View, Pressable } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
-import { t } from '../theme/copy';
-import { tokens } from '../theme/tokens';
-import { fontFamilies } from '../theme/fonts';
-import { assets } from '../theme/assets';
-import {
-  GymMapCard,
-  getCurrentUserLocation,
-  haversineKm,
-  openGymInMaps,
-} from '../components/GymMapCard';
-import {
-  CameraBarcodeScanner,
-  Card,
-  ConsentToggle,
-  EvidenceInput,
-  FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
-  PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
-  SafetyNotice,
-  ScreenShell,
-  ScreenState,
-  SecondaryButton,
-  ServiceStatusNotice,
-  SimpleTable,
-  TextField,
-  TechnicalLabel,
-  cleanWebCitations,
-  formatIndonesianDate,
-  formatSlotDateParts,
-  uiStyles as styles,
-} from '../components/UI';
-import { useAuth } from '../state/AuthContext';
-import {
-  GOAL_LABEL_ID,
-  PREF_LABEL_ID,
-  PLAN_STATUS_LABEL_ID,
-  BPOM_SCAN_PRESETS,
-  toHumanPrefList,
-  records,
-  getError,
-  findMatchedAllergies,
-  useRemote,
-  guidanceReadiness,
-  DataState,
-  Page,
-} from './screenHelpers';
+import { ProfessionalCard, SecondaryButton } from '../components/UI';
+import { records, useRemote, DataState, Page } from './screenHelpers';
 
 export function ProfessionalsScreen({ navigation, route }) {
   const [specialty, setSpecialty] = useState(() => route?.params?.specialty || '');
@@ -68,8 +18,7 @@ export function ProfessionalsScreen({ navigation, route }) {
     <Page
       navigation={navigation}
       route={route}
-      title="TENAGA PROFESIONAL"
-      subtitle="Layanan pendukung untuk pemeriksaan lebih lanjut"
+      title="Tenaga Profesional"
     >
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {[
@@ -77,16 +26,20 @@ export function ProfessionalsScreen({ navigation, route }) {
           ['doctor', 'Dokter'],
           ['dietitian', 'Ahli gizi'],
         ].map(([v, l]) => (
-          <SecondaryButton key={l} title={l} onPress={() => setSpecialty(v)} />
+          <SecondaryButton
+            key={l}
+            selected={specialty === v}
+            style={{ flex: 1, minHeight: 44, paddingHorizontal: 8 }}
+            title={l}
+            onPress={() => setSpecialty(v)}
+          />
         ))}
       </View>
       <DataState
         loading={r.loading}
         error={r.error}
         reload={r.reload}
-        empty={
-          items.length ? '' : 'Direktori tenaga profesional belum tersedia dari layanan AmbatuFit.'
-        }
+        empty={items.length ? '' : 'Direktori tenaga profesional belum tersedia.'}
       />
       {items.map((x) => (
         <ProfessionalCard
@@ -97,7 +50,7 @@ export function ProfessionalsScreen({ navigation, route }) {
               professional_id: x.id,
               professional_name: x.display_name,
               professional_specialty: x.specialty,
-              assessment_id: route.params?.assessment_id,
+              assessment_id: route?.params?.assessment_id,
             })
           }
         />

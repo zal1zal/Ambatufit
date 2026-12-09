@@ -1,83 +1,51 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Image, Linking, Text, View, Pressable } from 'react-native';
+import React, { useState } from 'react';
+import { Text, View, Pressable } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
-import { t } from '../theme/copy';
 import { tokens } from '../theme/tokens';
 import { fontFamilies } from '../theme/fonts';
-import { assets } from '../theme/assets';
 import {
-  GymMapCard,
-  getCurrentUserLocation,
-  haversineKm,
-  openGymInMaps,
-} from '../components/GymMapCard';
-import {
-  CameraBarcodeScanner,
   Card,
-  ConsentToggle,
-  EvidenceInput,
-  FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
-  MedicationSourceAttribution,
-  PageTitle,
   PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
-  SafetyNotice,
-  ScreenShell,
-  ScreenState,
-  SecondaryButton,
-  ServiceStatusNotice,
-  SimpleTable,
-  TextField,
-  TechnicalLabel,
-  cleanWebCitations,
-  formatIndonesianDate,
+  ProfessionalAvatar,
   formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
-import { useAuth } from '../state/AuthContext';
-import {
-  GOAL_LABEL_ID,
-  PREF_LABEL_ID,
-  PLAN_STATUS_LABEL_ID,
-  BPOM_SCAN_PRESETS,
-  toHumanPrefList,
-  records,
-  getError,
-  findMatchedAllergies,
-  useRemote,
-  guidanceReadiness,
-  DataState,
-  Page,
-} from './screenHelpers';
+import { humanizeSpecialty, records, useRemote, DataState, Page } from './screenHelpers';
 
 export function ProfessionalDetailScreen({ navigation, route }) {
-  const id = route.params?.professional_id;
-  const professionalName = route.params?.professional_name;
-  const professionalSpecialty = route.params?.professional_specialty;
-  const r = useRemote(() => ApiService.professionals.slots(id), [id], navigation);
-  const slots = records(r.data);
-  const isExternalCalCom = slots.some((s) => String(s.id || '').startsWith('calcom:'));
+  const id = route?.params?.professional_id;
+  const professionalName = route?.params?.professional_name;
+  const professionalSpecialty = route?.params?.professional_specialty;
+  const r = useRemote(
+    () =>
+      id
+        ? ApiService.professionals.slots(id)
+        : Promise.reject(new Error('ID profesional tidak tersedia.')),
+    [id],
+    navigation,
+  );
+  const slots = records(r.data).filter((s) => s.is_available !== false);
   const [chosen, setChosen] = useState(null);
   return (
     <Page
       navigation={navigation}
       route={route}
-      title="DETAIL KONSULTASI"
-      subtitle={professionalName ? `${professionalName} · Pilih jadwal yang tersedia` : 'Pilih jadwal yang tersedia'}
+      title="Detail Konsultasi"
     >
-      {isExternalCalCom && (
-        <Card>
-          <TechnicalLabel>JADWAL EKSTERNAL · CAL.COM</TechnicalLabel>
-          <Text style={styles.bodySmall}>
-            Ketersediaan slot disinkronkan secara langsung dari penyedia jadwal eksternal Cal.com.
-          </Text>
+      {professionalName ? (
+        <Card compact>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <ProfessionalAvatar specialty={professionalSpecialty} size={52} />
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text style={[styles.cardTitle, { marginTop: 0 }]}>{professionalName}</Text>
+              <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                {professionalSpecialty ? humanizeSpecialty(professionalSpecialty) : 'Tenaga Kesehatan'}
+              </Text>
+            </View>
+          </View>
         </Card>
-      )}
+      ) : null}
       <DataState
         loading={r.loading}
         error={r.error}
@@ -109,29 +77,31 @@ export function ProfessionalDetailScreen({ navigation, route }) {
               >
                 <Text
                   style={{
-                    fontFamily: fontFamilies.mono,
-                    fontSize: 11,
-                    letterSpacing: 1,
-                    color: tokens.color.accent,
+                    fontFamily: fontFamilies.bodySemiBold,
+                    fontSize: 13,
+                    lineHeight: 18,
+                    letterSpacing: 0.4,
+                    color: isSelected ? tokens.color.text : tokens.color.accent,
                   }}
                 >
                   {parts.day}
                 </Text>
-                <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 15, color: tokens.color.text }}>
+                <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 16, lineHeight: 22, color: tokens.color.text }}>
                   {parts.date}
                 </Text>
-                <Text style={{ fontFamily: fontFamilies.body, fontSize: 13, color: tokens.color.textMuted }}>
-                  {parts.time || x.label || x.id}
+                <Text style={{ fontFamily: fontFamilies.bodyMedium, fontSize: 14, lineHeight: 20, color: isSelected ? tokens.color.text : tokens.color.textMuted }}>
+                  {parts.time || x.label || 'Jadwal tersedia'}
                 </Text>
                 <Text
                   style={{
                     fontFamily: fontFamilies.bodySemiBold,
-                    fontSize: 12,
-                    color: isSelected ? tokens.color.warning : tokens.color.text,
+                    fontSize: 13,
+                    lineHeight: 18,
+                    color: tokens.color.text,
                     marginTop: 2,
                   }}
                 >
-                  {isSelected ? '✓ Dipilih' : 'Pilih jadwal'}
+                  {isSelected ? '✓ Dipilih' : 'Tersedia'}
                 </Text>
               </Pressable>
             );

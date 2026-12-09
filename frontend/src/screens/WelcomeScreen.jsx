@@ -77,27 +77,15 @@ export function WelcomeScreen({ navigation }) {
               <View style={{ flex: 1, gap: 6 }}>
                 <Text
                   style={{
-                    fontFamily: fontFamilies.mono,
-                    fontSize: 12,
-                    lineHeight: 17,
-                    letterSpacing: 0.5,
+                    fontFamily: fontFamilies.displaySemiBold,
+                    fontSize: 22,
+                    lineHeight: 26,
                     color: tokens.color.primary,
                   }}
                 >
-                  AMBATUFIT / 01
+                  AmbatuFit
                 </Text>
-                <Text
-                  style={{
-                    fontFamily: fontFamilies.mono,
-                    fontSize: 11,
-                    lineHeight: 16,
-                    letterSpacing: 0.3,
-                    color: tokens.color.mutedOnDark,
-                  }}
-                >
-                  PERSONAL HEALTH INTELLIGENCE
-                </Text>
-                <View style={{ width: 3, height: 64, backgroundColor: tokens.color.primary, marginTop: 10 }} />
+                <View style={{ width: 3, height: 48, backgroundColor: tokens.color.primary, marginTop: 10 }} />
               </View>
               <BrandSignalMark size={118} />
             </View>
@@ -150,17 +138,6 @@ export function WelcomeScreen({ navigation }) {
             >
               <Text
                 style={{
-                  fontFamily: fontFamilies.mono,
-                  fontSize: 11,
-                  lineHeight: 16,
-                  letterSpacing: 0.3,
-                  color: tokens.color.primary,
-                }}
-              >
-                01 CEK GEJALA / 02 PANDUAN / 03 PROGRES
-              </Text>
-              <Text
-                style={{
                   fontFamily: fontFamilies.body,
                   fontSize: 14,
                   lineHeight: 21,
@@ -196,7 +173,7 @@ export function WelcomeScreen({ navigation }) {
                 color: tokens.color.text,
               }}
             >
-              AMBIL KENDALI INFORMASIMU
+              Mulai kelola kesehatanmu
             </Text>
             <Text
               style={{
@@ -217,15 +194,14 @@ export function WelcomeScreen({ navigation }) {
             />
             <Text
               style={{
-                fontFamily: fontFamilies.mono,
-                fontSize: 11,
-                lineHeight: 16,
-                letterSpacing: 0.3,
+                fontFamily: fontFamilies.body,
+                fontSize: 13,
+                lineHeight: 18,
                 color: tokens.color.textMuted,
                 textAlign: 'center',
               }}
             >
-              PRIVASI & KEAMANAN TERJAGA
+              Privasi & keamanan data terjaga
             </Text>
           </View>
         </Animated.View>

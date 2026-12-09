@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import MedicationDetailScreen from '../src/screens/MedicationDetailScreen';
 import MedicationInformationCard from '../src/components/MedicationInformationCard';
 import MedicationSafetyNotice from '../src/components/MedicationSafetyNotice';
@@ -47,13 +47,14 @@ test('MedicationDetailScreen renders category, indications, warnings, contraindi
   );
 
   await waitFor(() => expect(view.getByText('Obat Bebas Terbatas Uji')).toBeTruthy());
-  expect(view.getByText('OBAT BEBAS TERBATAS')).toBeTruthy();
-  expect(view.getByText('Kandungan aktif: Kandungan Aktif Uji 10 mg')).toBeTruthy();
-  expect(view.getByText('• Gejala alergi ringan')).toBeTruthy();
+  expect(view.getByText('Obat Bebas Terbatas')).toBeTruthy();
+  expect(view.getByText('Kandungan Aktif Uji 10 mg')).toBeTruthy();
   expect(view.getByText('• Dapat menyebabkan kantuk pada sebagian orang.')).toBeTruthy();
   expect(view.getByText('• Hipersensitivitas terhadap komponen obat.')).toBeTruthy();
+  fireEvent.press(view.getByText('Indikasi Umum'));
+  expect(view.getByText('• Gejala alergi ringan')).toBeTruthy();
+  fireEvent.press(view.getByText('Sumber Referensi'));
   expect(view.getByText('PIO Nas BPOM — Monografi Uji')).toBeTruthy();
-  expect(view.getByText('Ref: ref-bpom-01')).toBeTruthy();
   expect(
     view.getByText(
       'Informasi obat ini bersifat edukatif dan bukan resep atau rekomendasi pengobatan individual.',
@@ -75,5 +76,5 @@ test('MedicationInformationCard, MedicationSafetyNotice, and MedicationSourceAtt
       message="Informasi opsi obat untuk keluhan ini dibatasi. Silakan berkonsultasi dengan dokter atau apoteker."
     />,
   );
-  expect(restricted.getByText('PENTING: BANTUAN MEDIS')).toBeTruthy();
+  expect(restricted.getByText('Penting: Bantuan Medis')).toBeTruthy();
 });

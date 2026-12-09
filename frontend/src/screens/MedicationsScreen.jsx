@@ -13,8 +13,12 @@ import {
   openGymInMaps,
 } from '../components/GymMapCard';
 import {
+  AccordionSection,
   CameraBarcodeScanner,
   Card,
+  DosageFormVisual,
+  InfoList,
+  MedicationCategoryMark,
   ConsentToggle,
   EvidenceInput,
   FormattedText,
@@ -196,13 +200,18 @@ export function MedicationsScreen({ navigation, route }) {
             if (live.matched_query) {
               setQuery(live.matched_query);
             }
-            const nieParsed = parseBpomNie(live.nie !== '—' ? live.nie : code);
+            const nieParsed = parseBpomNie(live.nie && live.nie !== '—' ? live.nie : code);
             setBpomResult({
-              status: live.status,
+              status: live.status || 'Status diperiksa',
               nie: nieParsed?.code || live.nie || '—',
-              barcode: live.barcode !== '—' ? `${live.barcode}${live.gs1_origin && live.gs1_origin !== '—' ? ` (${live.gs1_origin})` : ''}` : code,
+              barcode:
+                live.barcode && live.barcode !== '—'
+                  ? `${live.barcode}${live.gs1_origin && live.gs1_origin !== '—' ? ` (${live.gs1_origin})` : ''}`
+                  : code,
               produk: live.product_name || '—',
-              zat: live.active_ingredients || '—',
+              zat: Array.isArray(live.active_ingredients)
+                ? live.active_ingredients.join(', ') || '—'
+                : live.active_ingredients || '—',
               golongan: nieParsed?.golongan || live.category_label || 'Perlu verifikasi NIE kemasan',
               detail: nieParsed
                 ? `${nieParsed.jenis} · ${nieParsed.asal} · Est. ${nieParsed.tahun}`
@@ -275,25 +284,71 @@ export function MedicationsScreen({ navigation, route }) {
     <Page
       navigation={navigation}
       route={route || { name: ROUTES.Medications }}
-      eyebrow="AMBATUFIT / INFORMASI OBAT & BPOM"
-      title="INFORMASI OBAT"
-      subtitle={
-        assessmentId
-          ? 'Informasi obat bebas yang sesuai dengan hasil pemeriksaan gejala Anda'
-          : 'Cari kegunaan obat, peringatan, serta periksa kode barcode & izin edar BPOM'
-      }
+      title="Informasi Obat"
     >
       <SafetyNotice level="review_recommended" message={t('medication.disclaimer')} />
       {!assessmentId && (
-        <Card dark>
-          <TechnicalLabel dark>CEK BPOM & SCAN BARCODE OBAT</TechnicalLabel>
-          <Text style={[styles.cardTitle, { color: tokens.color.textOnDark }]}>
-            Periksa Kemasan & Nomor Izin Edar BPOM
-          </Text>
-          <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark }]}>
-            Pindai atau masukkan angka barcode (EAN-13) maupun Nomor Izin Edar (NIE) yang tertera pada
-            kemasan obat untuk memeriksa golongan dan keterangannya.
-          </Text>
+        <Card>
+          <TextField
+            label="Cari obat atau keluhan"
+            value={query}
+            onChangeText={(txt) => {
+              setActiveFilter('');
+              setQuery(txt);
+            }}
+            placeholder="Contoh: parasetamol, maag, batuk"
+          />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {MEDICATION_QUICK_FILTERS.map((f) => {
+              const selected = activeFilter === f.label;
+              return (
+                <Pressable
+                  key={f.label}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setActiveFilter(f.label);
+                    setQuery(f.q);
+                    setIndication(f.ind);
+                  }}
+                  style={{
+                    minHeight: 44,
+                    justifyContent: 'center',
+                    paddingVertical: 8,
+                    paddingHorizontal: 12,
+                    borderRadius: tokens.radius.sm,
+                    borderWidth: 1,
+                    borderColor: selected ? tokens.color.text : tokens.color.border,
+                    backgroundColor: selected
+                      ? tokens.color.warningBackground
+                      : tokens.color.surface,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: fontFamilies.bodySemiBold,
+                      fontSize: 13,
+                      color: tokens.color.text,
+                    }}
+                  >
+                    {selected ? `✓ ${f.label}` : f.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <SecondaryButton title="Cari informasi obat" onPress={() => load()} />
+          {knowledgeRes?.corrected_query ? (
+            <Text style={styles.bodySmall}>
+              Hasil mirip: {knowledgeRes.corrected_query}
+            </Text>
+          ) : null}
+        </Card>
+      )}
+      {!assessmentId && (
+        <AccordionSection
+          title="Cek BPOM & Scan Barcode"
+          summary="Periksa nomor izin edar (NIE) atau barcode kemasan"
+        >
           <PrimaryButton
             title={scannerOpen ? 'Tutup Pemindai Barcode' : 'Scan Barcode Kemasan Obat'}
             onPress={() => setScannerOpen((v) => !v)}
@@ -307,30 +362,31 @@ export function MedicationsScreen({ navigation, route }) {
                 }}
               />
               <TextField
-                dark
-                label="Atau Masukkan Nomor Barcode / Izin Edar BPOM Secara Manual"
+                label="Nomor Barcode atau Izin Edar BPOM"
                 value={barcodeText}
                 onChangeText={setBarcodeText}
                 placeholder="Contoh: 8999900010114 atau DBL202600101A1"
               />
               <PrimaryButton
-                title={bpomBusy ? 'Memeriksa Kode & Produk...' : 'Periksa Kode BPOM'}
+                title={bpomBusy ? 'Memeriksa Kode...' : 'Periksa Kode BPOM'}
                 onPress={() => checkBpomCode(barcodeText)}
                 loading={bpomBusy}
               />
-              <Text style={[styles.bodySmall, { color: tokens.color.mutedOnDark }]}>
-                Atau pilih contoh pindai cepat kemasan obat berikut:
-              </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {BPOM_SCAN_PRESETS.map((p) => (
                   <Pressable
                     key={p.barcode}
+                    accessibilityRole="button"
                     onPress={() => checkBpomCode(p.barcode, p)}
                     style={{
+                      minHeight: 44,
+                      justifyContent: 'center',
                       paddingVertical: 8,
-                      paddingHorizontal: 10,
+                      paddingHorizontal: 12,
                       borderRadius: tokens.radius.sm,
-                      backgroundColor: tokens.color.surface,
+                      borderWidth: 1,
+                      borderColor: tokens.color.border,
+                      backgroundColor: tokens.color.background,
                     }}
                   >
                     <Text style={{ fontSize: 13, color: tokens.color.text }}>
@@ -343,90 +399,27 @@ export function MedicationsScreen({ navigation, route }) {
           )}
           {bpomResult && (
             <View style={{ marginTop: 10, gap: 8 }}>
-              <SimpleTable
-                headers={['Data Produk BPOM', 'Keterangan']}
-                rows={[
-                  ['Status Cek', bpomResult.status],
-                  ['Nomor Izin Edar (NIE)', bpomResult.nie],
-                  ['Kode Barcode', bpomResult.barcode],
-                  ['Nama Produk', bpomResult.produk],
-                  ['Kandungan Aktif', bpomResult.zat],
-                  ['Golongan Obat', bpomResult.golongan],
-                  ...(bpomResult.detail && bpomResult.detail !== '—'
-                    ? [['Asal / Detail Kode', bpomResult.detail]]
-                    : []),
-                  ...(bpomResult.note ? [['Catatan Keamanan', bpomResult.note]] : []),
+              <InfoList
+                items={[
+                  { label: 'Status Cek', value: bpomResult.status },
+                  { label: 'Nomor Izin Edar (NIE)', value: bpomResult.nie },
+                  { label: 'Kode Barcode', value: bpomResult.barcode },
+                  { label: 'Nama Produk', value: bpomResult.produk },
+                  { label: 'Kandungan Aktif', value: bpomResult.zat },
+                  { label: 'Golongan Obat', value: bpomResult.golongan },
+                  bpomResult.detail && bpomResult.detail !== '—'
+                    ? { label: 'Detail Kode', value: bpomResult.detail }
+                    : null,
+                  bpomResult.note ? { label: 'Catatan', value: bpomResult.note } : null,
                 ]}
               />
               <SecondaryButton
-                dark
-                title="Verifikasi Resmi di cekbpom.pom.go.id"
+                title="Verifikasi di cekbpom.pom.go.id"
                 onPress={() => Linking.openURL('https://cekbpom.pom.go.id').catch(() => {})}
               />
             </View>
           )}
-        </Card>
-      )}
-      {!assessmentId && (
-        <Card>
-          <TechnicalLabel>FILTER CEPAT KELUHAN (1-TAP)</TechnicalLabel>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {MEDICATION_QUICK_FILTERS.map((f) => {
-              const selected = activeFilter === f.label;
-              return (
-                <Pressable
-                  key={f.label}
-                  onPress={() => {
-                    setActiveFilter(f.label);
-                    setQuery(f.q);
-                    setIndication(f.ind);
-                  }}
-                  style={{
-                    paddingVertical: 6,
-                    paddingHorizontal: 10,
-                    borderRadius: tokens.radius.sm,
-                    borderWidth: 1,
-                    borderColor: selected ? tokens.color.text : tokens.color.border,
-                    backgroundColor: selected
-                      ? tokens.color.warningBackground
-                      : tokens.color.surface,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: fontFamilies.bodySemiBold,
-                      fontSize: 12,
-                      color: tokens.color.text,
-                    }}
-                  >
-                    {selected ? `✓ ${f.label}` : f.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <TextField
-            label="Cari obat (nama obat, merek, kandungan aktif, atau keluhan)"
-            value={query}
-            onChangeText={(txt) => {
-              setActiveFilter('');
-              setQuery(txt);
-            }}
-            placeholder="Contoh: parasetamol, promag, panadol, maag, batuk"
-          />
-          <TextField
-            label="Filter keluhan umum · opsional"
-            value={indication}
-            onChangeText={setIndication}
-            placeholder="Contoh: demam, sakit kepala ringan"
-          />
-          <SecondaryButton title="Cari informasi obat" onPress={() => load()} />
-          {knowledgeRes?.corrected_query ? (
-            <Text style={styles.bodySmall}>
-              Menampilkan hasil yang mirip dengan: {knowledgeRes.corrected_query}
-            </Text>
-          ) : null}
-        </Card>
+        </AccordionSection>
       )}
       <DataState loading={loading} error={error} reload={() => load()} />
       {!loading && !error && infoStatus === 'restricted' && (
@@ -485,40 +478,58 @@ export function MedicationsScreen({ navigation, route }) {
         })}
       {!assessmentId && !knowledgeLoading && productHits.length > 0 && (
         <>
-          <TechnicalLabel>REFERENSI INFORMASI OBAT</TechnicalLabel>
-          {productHits.map((prod) => (
-            <Pressable
-              key={prod.id}
-              onPress={() =>
-                navigation.navigate(ROUTES.MedicationDetail, {
-                  medication_id: prod.id,
-                  product_item: prod,
-                })
-              }
-            >
-              <Card>
-                <TechnicalLabel>
-                  {String(prod.registration_number || '').startsWith('DBL')
-                    ? 'OBAT BEBAS • REFERENSI BPOM'
-                    : String(prod.registration_number || '').startsWith('DTL')
-                      ? 'OBAT BEBAS TERBATAS • REFERENSI BPOM'
-                      : String(prod.registration_number || '').startsWith('GKL')
-                        ? 'OBAT KERAS (WAJIB RESEP DOKTER)'
-                        : 'REFERENSI OBAT INTERNASIONAL'}
-                </TechnicalLabel>
-                <Text style={styles.cardTitle}>{prod.product_name}</Text>
-                <Text style={styles.bodySmall}>
-                  Nama Generik: {prod.generic_name || '—'} · Zat aktif:{' '}
-                  {(prod.active_ingredients || []).join(', ')}
-                </Text>
-                <Text style={styles.bodySmall}>
-                  Izin Edar / Kode: {prod.registration_number || '—'} · Barcode:{' '}
-                  {prod.product_code || '—'}
-                </Text>
-                <Text style={styles.link}>Lihat kegunaan, peringatan & detail ›</Text>
-              </Card>
-            </Pressable>
-          ))}
+          <TechnicalLabel>Referensi Informasi Obat</TechnicalLabel>
+          {productHits.map((prod) => {
+            const reg = String(prod.registration_number || '').toUpperCase();
+            const categoryLabel = reg.startsWith('DBL')
+              ? 'Obat Bebas · Referensi BPOM'
+              : reg.startsWith('DTL')
+                ? 'Obat Bebas Terbatas · Referensi BPOM'
+                : reg.startsWith('DKL') || reg.startsWith('GKL')
+                  ? 'Obat Keras (Wajib Resep Dokter)'
+                  : 'Referensi Obat Internasional';
+            const activeIngredients = Array.isArray(prod.active_ingredients)
+              ? prod.active_ingredients.filter(Boolean).join(', ')
+              : prod.active_ingredients || '';
+            return (
+              <Pressable
+                key={prod.id}
+                accessibilityRole="button"
+                onPress={() =>
+                  navigation.navigate(ROUTES.MedicationDetail, {
+                    medication_id: prod.id,
+                    product_item: prod,
+                  })
+                }
+              >
+                <Card>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <MedicationCategoryMark registrationNumber={prod.registration_number} size={14} />
+                    <TechnicalLabel>{categoryLabel}</TechnicalLabel>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <DosageFormVisual
+                      dosageForm={prod.dosage_form}
+                      name={prod.product_name}
+                      size={48}
+                    />
+                    <Text style={[styles.cardTitle, { flex: 1, marginTop: 0 }]}>{prod.product_name}</Text>
+                  </View>
+                  <InfoList
+                    items={[
+                      prod.generic_name ? { label: 'Nama Generik', value: prod.generic_name } : null,
+                      activeIngredients ? { label: 'Zat Aktif', value: activeIngredients } : null,
+                      prod.registration_number
+                        ? { label: 'Nomor Izin Edar', value: prod.registration_number }
+                        : null,
+                      prod.product_code ? { label: 'Barcode', value: prod.product_code } : null,
+                    ]}
+                  />
+                  <Text style={styles.link}>Lihat kegunaan, peringatan & detail ›</Text>
+                </Card>
+              </Pressable>
+            );
+          })}
         </>
       )}
     </Page>

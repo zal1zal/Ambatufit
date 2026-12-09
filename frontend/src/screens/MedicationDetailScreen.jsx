@@ -1,59 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Image, Linking, Text, View, Pressable } from 'react-native';
+import React from 'react';
+import { Text, View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import { t } from '../theme/copy';
-import { tokens } from '../theme/tokens';
-import { fontFamilies } from '../theme/fonts';
-import { assets } from '../theme/assets';
 import {
-  GymMapCard,
-  getCurrentUserLocation,
-  haversineKm,
-  openGymInMaps,
-} from '../components/GymMapCard';
-import {
-  CameraBarcodeScanner,
+  AccordionSection,
   Card,
-  ConsentToggle,
-  EvidenceInput,
-  FormattedText,
-  GuidanceCard,
-  MedicationInformationCard,
-  MedicationSafetyNotice,
+  DosageFormVisual,
+  InfoList,
+  MedicationCategoryMark,
   MedicationSourceAttribution,
-  PageTitle,
-  PrimaryButton,
-  ProviderAttribution,
-  ProfessionalCard,
   SafetyNotice,
-  ScreenShell,
-  ScreenState,
-  SecondaryButton,
-  ServiceStatusNotice,
-  SimpleTable,
-  TextField,
-  TechnicalLabel,
-  cleanWebCitations,
+  StatusBadge,
   formatIndonesianDate,
-  formatSlotDateParts,
   uiStyles as styles,
 } from '../components/UI';
-import { useAuth } from '../state/AuthContext';
-import {
-  GOAL_LABEL_ID,
-  PREF_LABEL_ID,
-  PLAN_STATUS_LABEL_ID,
-  BPOM_SCAN_PRESETS,
-  toHumanPrefList,
-  records,
-  getError,
-  findMatchedAllergies,
-  useRemote,
-  guidanceReadiness,
-  DataState,
-  Page,
-} from './screenHelpers';
+import { humanizeRegistrationStatus, useRemote, DataState, Page } from './screenHelpers';
 
 export function MedicationDetailScreen({ navigation, route }) {
   const id = route?.params?.medication_id;
@@ -77,65 +39,75 @@ export function MedicationDetailScreen({ navigation, route }) {
   );
   const med = r.data;
   if (med && med.__kind === 'product') {
+    const isBpom = /^[DGST][BTKNDI][LI]/i.test(med.registration_number || '');
     return (
       <Page
         navigation={navigation}
         route={route || { name: ROUTES.MedicationDetail }}
-        eyebrow="AMBATUFIT / MEDICATION LABEL REF"
-        title="DETAIL PRODUK OBAT"
-        subtitle="Informasi label obat & status registrasi"
+        title="Detail Obat"
       >
         <SafetyNotice
           level="review_recommended"
-          message="Informasi produk berasal dari label sumber internasional (FDA AS) dan BUKAN bukti izin edar Indonesia (BPOM). Konsultasikan dengan dokter atau apoteker."
+          message={
+            isBpom
+              ? t('medication.disclaimer')
+              : 'Referensi label internasional, bukan bukti izin edar BPOM. Konsultasikan dengan dokter atau apoteker.'
+          }
         />
         <Card>
-          <TechnicalLabel>STATUS: {med.registration_status}</TechnicalLabel>
-          <Text style={styles.cardTitle}>{med.product_name}</Text>
-          <Text style={styles.body}>Nama generik: {med.generic_name || '—'}</Text>
-          <Text style={styles.bodySmall}>
-            Nama dagang: {med.brand_name || '—'} · Zat aktif:{' '}
-            {(med.active_ingredients || []).join(', ')}
-          </Text>
-          <Text style={styles.bodySmall}>
-            Kekuatan: {med.strength || '—'} · Bentuk: {med.dosage_form || '—'} · Rute:{' '}
-            {med.route || '—'}
-          </Text>
-          <Text style={styles.bodySmall}>
-            Pemegang/Produsen: {med.marketing_authorization_holder || '—'} · Kode NDC/Ref:{' '}
-            {med.registration_number || '—'}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <DosageFormVisual dosageForm={med.dosage_form} name={med.product_name} size={60} />
+            <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <MedicationCategoryMark registrationNumber={med.registration_number} size={15} />
+                <StatusBadge label={humanizeRegistrationStatus(med.registration_status)} variant="info" />
+              </View>
+              <Text style={[styles.cardTitle, { marginTop: 0 }]}>{med.product_name}</Text>
+            </View>
+          </View>
+          <InfoList
+            items={[
+              med.generic_name ? { label: 'Nama generik', value: med.generic_name } : null,
+              (med.active_ingredients || []).length > 0
+                ? { label: 'Zat aktif', value: med.active_ingredients.join(', ') }
+                : null,
+              med.strength ? { label: 'Kekuatan', value: med.strength } : null,
+              med.dosage_form ? { label: 'Bentuk sediaan', value: med.dosage_form } : null,
+              med.route ? { label: 'Rute', value: med.route } : null,
+            ]}
+          />
         </Card>
-        {med.indications ? (
-          <Card>
-            <TechnicalLabel>INDIKASI SESUAI LABEL SUMBER</TechnicalLabel>
-            <Text style={styles.bodySmall}>{med.indications}</Text>
-          </Card>
-        ) : null}
         {med.warnings ? (
-          <Card>
-            <TechnicalLabel>PERINGATAN PENGGUNAAN</TechnicalLabel>
-            <Text style={styles.bodySmall}>{med.warnings}</Text>
-          </Card>
+          <AccordionSection title="Peringatan Penggunaan" defaultOpen>
+            <Text style={styles.body}>{med.warnings}</Text>
+          </AccordionSection>
         ) : null}
         {med.contraindications ? (
-          <Card>
-            <TechnicalLabel>KONTRAINDIKASI</TechnicalLabel>
-            <Text style={styles.bodySmall}>{med.contraindications}</Text>
-          </Card>
+          <AccordionSection title="Kontraindikasi" defaultOpen>
+            <Text style={styles.body}>{med.contraindications}</Text>
+          </AccordionSection>
+        ) : null}
+        {med.indications ? (
+          <AccordionSection title="Indikasi" summary={med.indications}>
+            <Text style={styles.body}>{med.indications}</Text>
+          </AccordionSection>
         ) : null}
         {med.interactions ? (
-          <Card>
-            <TechnicalLabel>INTERAKSI OBAT (SUMBER LABEL)</TechnicalLabel>
-            <Text style={styles.bodySmall}>{med.interactions}</Text>
-          </Card>
+          <AccordionSection title="Interaksi Obat" summary={med.interactions}>
+            <Text style={styles.body}>{med.interactions}</Text>
+          </AccordionSection>
         ) : null}
-        <Card>
-          <TechnicalLabel>SUMBER REFERENSI</TechnicalLabel>
-          <Text style={styles.bodySmall}>Source ID: {med.source_id}</Text>
-          <Text style={styles.bodySmall}>URL: {med.source_url}</Text>
-          <Text style={styles.bodySmall}>Diperbarui: {med.updated_at}</Text>
-        </Card>
+        <AccordionSection title="Sumber Referensi">
+          {med.marketing_authorization_holder ? (
+            <Text style={styles.bodySmall}>Produsen: {med.marketing_authorization_holder}</Text>
+          ) : null}
+          {med.registration_number ? (
+            <Text style={styles.bodySmall}>Nomor referensi: {med.registration_number}</Text>
+          ) : null}
+          <Text style={styles.bodySmall}>
+            Diperbarui: {formatIndonesianDate(med.updated_at) || 'Belum tercatat'}
+          </Text>
+        </AccordionSection>
       </Page>
     );
   }
@@ -143,53 +115,64 @@ export function MedicationDetailScreen({ navigation, route }) {
     <Page
       navigation={navigation}
       route={route || { name: ROUTES.MedicationDetail }}
-      eyebrow="AMBATUFIT / MEDICATION SAFETY"
-      title="DETAIL OBAT"
-      subtitle="Indikasi umum, peringatan, kontraindikasi, dan sumber referensi"
+      title="Detail Obat"
     >
       <DataState loading={r.loading} error={r.error} reload={r.reload} />
       {med && (
         <>
           <SafetyNotice level="review_recommended" message={med.disclaimer || t('medication.disclaimer')} />
           <Card>
-            <TechnicalLabel>
-              {med.category === 'obat_bebas_terbatas' ? 'OBAT BEBAS TERBATAS' : 'OBAT BEBAS'}
-            </TechnicalLabel>
-            <Text style={styles.cardTitle}>{med.display_name}</Text>
-            <Text style={styles.body}>Kandungan aktif: {med.active_ingredient}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <DosageFormVisual dosageForm={med.dosage_form} name={med.display_name} size={60} />
+              <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <MedicationCategoryMark category={med.category} size={15} />
+                  <StatusBadge
+                    label={med.category === 'obat_bebas_terbatas' ? 'Obat Bebas Terbatas' : 'Obat Bebas'}
+                    variant="info"
+                  />
+                </View>
+                <Text style={[styles.cardTitle, { marginTop: 0 }]}>{med.display_name}</Text>
+                <Text style={[styles.body, { marginTop: 0 }]}>{med.active_ingredient}</Text>
+              </View>
+            </View>
           </Card>
-          <Card>
-            <TechnicalLabel>INDIKASI UMUM</TechnicalLabel>
-            {(med.general_indications || []).map((line, i) => (
-              <Text key={i} style={styles.body}>
-                • {line}
-              </Text>
-            ))}
-          </Card>
-          <Card>
-            <TechnicalLabel>PERINGATAN PENGGUNAAN</TechnicalLabel>
-            {(med.warnings || []).map((line, i) => (
-              <Text key={i} style={styles.body}>
-                • {line}
-              </Text>
-            ))}
-          </Card>
-          <Card>
-            <TechnicalLabel>KONTRAINDIKASI</TechnicalLabel>
-            {(med.contraindications || []).map((line, i) => (
-              <Text key={i} style={styles.body}>
-                • {line}
-              </Text>
-            ))}
-          </Card>
-          <Card>
-            <MedicationSourceAttribution source={med.source} />
-          </Card>
+          {(med.warnings || []).length > 0 ? (
+            <AccordionSection title="Peringatan Penggunaan" defaultOpen>
+              {med.warnings.map((line, i) => (
+                <Text key={i} style={styles.body}>
+                  • {line}
+                </Text>
+              ))}
+            </AccordionSection>
+          ) : null}
+          {(med.contraindications || []).length > 0 ? (
+            <AccordionSection title="Kontraindikasi" defaultOpen>
+              {med.contraindications.map((line, i) => (
+                <Text key={i} style={styles.body}>
+                  • {line}
+                </Text>
+              ))}
+            </AccordionSection>
+          ) : null}
+          {(med.general_indications || []).length > 0 ? (
+            <AccordionSection title="Indikasi Umum" summary={med.general_indications[0]}>
+              {med.general_indications.map((line, i) => (
+                <Text key={i} style={styles.body}>
+                  • {line}
+                </Text>
+              ))}
+            </AccordionSection>
+          ) : null}
+          {med.source?.reference_id && med.source?.title && med.source?.verified_at ? (
+            <AccordionSection title="Sumber Referensi">
+              <MedicationSourceAttribution source={med.source} />
+            </AccordionSection>
+          ) : null}
         </>
       )}
     </Page>
   );
 }
-
 
 export default MedicationDetailScreen;

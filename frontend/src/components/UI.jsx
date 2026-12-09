@@ -14,6 +14,12 @@ import IconHome from '../../assets/icon-home.svg';
 import IconNext from '../../assets/icon-next.svg';
 import { tokens } from '../theme/tokens';
 import { fontFamilies } from '../theme/fonts';
+import {
+  DosageFormVisual,
+  MedicationCategoryMark,
+  ProfessionalAvatar,
+  extractImageUrl,
+} from './VisualAssets';
 
 export function PrimaryButton({
   title,
@@ -66,13 +72,20 @@ export function SecondaryButton({
       style={({ pressed }) => [
         styles.secondary,
         selected && styles.secondarySelected,
+        disabled && { opacity: 0.5, backgroundColor: tokens.color.background },
         pressed && !disabled && {
           backgroundColor: selected ? tokens.color.primaryStrong : tokens.color.grid,
         },
         style,
       ]}
     >
-      <Text style={[styles.secondaryText, selected && { color: tokens.color.textOnPrimary }]}>
+      <Text
+        style={[
+          styles.secondaryText,
+          selected && { color: tokens.color.textOnPrimary },
+          disabled && { color: tokens.color.textMuted },
+        ]}
+      >
         {title}
       </Text>
     </Pressable>
@@ -286,12 +299,55 @@ export function StatusBadge({ label, variant = 'info', icon, onPress, style }) {
 
   if (onPress) {
     return (
-      <Pressable accessibilityRole="button" onPress={onPress}>
+      <Pressable
+        accessibilityRole="button"
+        hitSlop={8}
+        onPress={onPress}
+        style={{ minHeight: 44, justifyContent: 'center' }}
+      >
         {content}
       </Pressable>
     );
   }
   return content;
+}
+export function AccordionSection({ title, summary, defaultOpen = false, children, style }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <Card style={style}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((v) => !v)}
+        style={{
+          minHeight: 44,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={styles.cardTitle}>{title}</Text>
+          {!open && summary ? (
+            <Text style={styles.bodySmall} numberOfLines={2}>
+              {summary}
+            </Text>
+          ) : null}
+        </View>
+        <Text
+          style={{
+            fontFamily: fontFamilies.bodySemiBold,
+            fontSize: 18,
+            color: tokens.color.accent,
+          }}
+        >
+          {open ? '⌃' : '⌄'}
+        </Text>
+      </Pressable>
+      {open ? <View style={{ gap: 8, marginTop: 4 }}>{children}</View> : null}
+    </Card>
+  );
 }
 export function TechnicalLabel({ children, dark = false, style }) {
   return (
@@ -314,20 +370,20 @@ export function SafetyNotice({ level = 'urgent', title, message, style }) {
           bg: tokens.color.dangerBackground,
           border: tokens.color.danger,
           accent: tokens.color.danger,
-          defaultTitle: 'PENTING: BANTUAN MEDIS',
+          defaultTitle: 'Penting: Bantuan Medis',
         }
       : level === 'none' || level === 'info'
         ? {
             bg: tokens.color.accentBackground,
             border: tokens.color.accent,
             accent: tokens.color.accent,
-            defaultTitle: 'BATAS INFORMASI / EDUKATIF',
+            defaultTitle: 'Informasi Edukatif',
           }
         : {
             bg: tokens.color.warningBackground,
             border: tokens.color.warning,
             accent: tokens.color.warning,
-            defaultTitle: 'DISCLAIMER',
+            defaultTitle: 'Perhatian',
           };
   return (
     <View
@@ -341,14 +397,84 @@ export function SafetyNotice({ level = 'urgent', title, message, style }) {
         style,
       ]}
     >
-      <Text style={[styles.tech, { color: config.accent }]}>{title || config.defaultTitle}</Text>
-      <Text style={[styles.bodySmall, { color: tokens.color.text, marginTop: 0 }]}>{message}</Text>
+      <Text style={[styles.cardTitle, { fontSize: 15, lineHeight: 20, marginTop: 0, color: config.accent }]}>
+        {title || config.defaultTitle}
+      </Text>
+      <Text style={[styles.body, { color: tokens.color.text, marginTop: 0 }]}>{message}</Text>
     </View>
   );
 }
 export const SafetyBanner = SafetyNotice;
 
+export {
+  BannerAccentVisual,
+  DosageFormVisual,
+  EmptyStateIllustration,
+  GymEditorialVisual,
+  MedicationCategoryMark,
+  NutritionCategoryVisual,
+  OrganSystemVisual,
+  ProfessionalAvatar,
+  REMOTE_ILLUSTRATIONS,
+  REMOTE_PHOTOS,
+  SafeVisualImage,
+  extractImageUrl,
+} from './VisualAssets';
 export { FormattedText, normalizeMathAndSymbols } from './FormattedText';
+
+export function InfoList({ items = [], style }) {
+  const valid = (items || []).filter((it) => it && it.value);
+  if (!valid.length) return null;
+  return (
+    <View style={[{ gap: 0 }, style]}>
+      {valid.map((item, idx) => {
+        const hasLabel = Boolean(item.label);
+        const valueStr = String(item.value);
+        const isLong = valueStr.length > 26;
+        return (
+          <View
+            key={`${item.label || 'row'}-${idx}`}
+            style={{
+              paddingVertical: 8,
+              borderBottomWidth: idx < valid.length - 1 ? 1 : 0,
+              borderBottomColor: tokens.color.grid,
+              flexDirection: hasLabel && !isLong ? 'row' : 'column',
+              justifyContent: hasLabel && !isLong ? 'space-between' : 'flex-start',
+              alignItems: hasLabel && !isLong ? 'flex-start' : 'stretch',
+              gap: hasLabel && !isLong ? 12 : 2,
+            }}
+          >
+            {hasLabel ? (
+              <Text
+                style={{
+                  fontFamily: fontFamilies.bodyMedium,
+                  fontSize: 14,
+                  lineHeight: 20,
+                  color: tokens.color.textMuted,
+                  flexShrink: 0,
+                }}
+              >
+                {item.label}
+              </Text>
+            ) : null}
+            <Text
+              style={{
+                fontFamily: fontFamilies.bodySemiBold,
+                fontSize: 14,
+                lineHeight: 21,
+                color: tokens.color.text,
+                flex: hasLabel && !isLong ? 1 : undefined,
+                textAlign: hasLabel && !isLong ? 'right' : 'left',
+              }}
+            >
+              {valueStr}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
 
 export function SimpleTable({ headers = [], rows = [] }) {
   if (!headers.length || !rows.length) return null;
@@ -377,7 +503,8 @@ export function SimpleTable({ headers = [], rows = [] }) {
               flex: 1,
               padding: 8,
               fontFamily: fontFamilies.bodySemiBold,
-              fontSize: 13,
+              fontSize: 14,
+              lineHeight: 20,
               color: tokens.color.text,
             }}
           >
@@ -402,12 +529,23 @@ export function SimpleTable({ headers = [], rows = [] }) {
                 flex: 1,
                 padding: 8,
                 fontFamily: cIdx === 0 ? fontFamilies.bodySemiBold : fontFamilies.body,
-                fontSize: 13,
-                lineHeight: 19,
+                fontSize: 14,
+                lineHeight: 20,
                 color: tokens.color.text,
               }}
             >
-              {String(cell ?? '—')}
+              {Array.isArray(cell)
+                ? cell
+                    .map((item) =>
+                      item && typeof item === 'object'
+                        ? item.label || item.name || item.title || ''
+                        : String(item ?? ''),
+                    )
+                    .filter(Boolean)
+                    .join(', ') || '—'
+                : cell && typeof cell === 'object'
+                  ? String(cell.label || cell.name || cell.title || '—')
+                  : String(cell ?? '—')}
             </Text>
           ))}
         </View>
@@ -430,7 +568,9 @@ export function cleanWebCitations(citations) {
 export function formatIndonesianDate(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return String(iso);
+  if (Number.isNaN(d.getTime())) {
+    return typeof iso === 'string' || typeof iso === 'number' ? String(iso) : '—';
+  }
   const months = [
     'Januari',
     'Februari',
@@ -451,11 +591,13 @@ export function formatIndonesianDate(iso) {
 }
 
 export function formatSlotDateParts(startsAt, endsAt) {
-  const days = ['MINGGU', 'SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'];
+  const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
   const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const start = new Date(startsAt);
   if (Number.isNaN(start.getTime())) {
-    return { day: 'JADWAL', date: String(startsAt || '—'), time: '' };
+    const safeDate =
+      typeof startsAt === 'string' || typeof startsAt === 'number' ? String(startsAt) : '—';
+    return { day: 'Jadwal', date: safeDate, time: '' };
   }
   const sh = String(start.getHours()).padStart(2, '0');
   const sm = String(start.getMinutes()).padStart(2, '0');
@@ -482,6 +624,13 @@ export function ServiceStatusNotice({ status, provider }) {
   const railColor = isSuccess ? tokens.color.success : tokens.color.danger;
   const bgColor = isSuccess ? tokens.color.successBackground : tokens.color.dangerBackground;
   const borderColor = isSuccess ? tokens.color.success : tokens.color.danger;
+  const lowerProvider = String(provider || '').toLowerCase();
+  const cleanProvider =
+    lowerProvider === 'ambatunoutrish' || lowerProvider === 'ambatunourish'
+      ? 'AmbatuNourish'
+      : lowerProvider === 'ambatumove'
+        ? 'AmbatuMove'
+        : provider;
   return (
     <View
       style={[
@@ -493,54 +642,59 @@ export function ServiceStatusNotice({ status, provider }) {
         },
       ]}
     >
-      <Text style={[styles.tech, { color: railColor }]}>
-        {provider} /{' '}
+      <Text style={[styles.cardTitle, { fontSize: 14, lineHeight: 20, marginTop: 0, color: railColor }]}>
+        {cleanProvider} ·{' '}
         {isSuccess
-          ? 'TERSEDIA'
+          ? 'Tersedia'
           : status === 'not_configured'
-            ? 'BELUM TERHUBUNG'
-            : 'TIDAK TERSEDIA'}
+            ? 'Belum terhubung'
+            : 'Tidak tersedia'}
       </Text>
       <Text style={[styles.bodySmall, { color: tokens.color.text }]}>
         {isSuccess
-          ? 'Informasi dari layanan mitra tersedia.'
+          ? 'Layanan mitra siap digunakan.'
           : status === 'empty'
             ? 'Belum ada hasil yang sesuai.'
             : status === 'not_configured'
               ? 'Layanan mitra belum terhubung.'
-              : 'Informasi dari layanan mitra sedang tidak tersedia. Silakan coba lagi.'}
+              : 'Layanan mitra sedang tidak tersedia. Coba lagi nanti.'}
       </Text>
     </View>
   );
 }
 export function ScreenState({ title, message, action, onPress, tone = 'light' }) {
-  const eyebrowColor =
-    tone === 'danger'
-      ? tokens.color.danger
-      : tone === 'success'
-        ? tokens.color.success
-        : undefined;
   return (
     <Card tone={tone}>
-      <TechnicalLabel style={eyebrowColor ? { color: eyebrowColor } : undefined}>
-        STATUS / INFORMASI
-      </TechnicalLabel>
       <Text style={styles.cardTitle}>{title}</Text>
-      <Text style={styles.body}>{message}</Text>
+      {message ? <Text style={styles.body}>{message}</Text> : null}
       {action ? <SecondaryButton title={action} onPress={onPress} /> : null}
     </Card>
   );
 }
+const PROVIDER_NAME_MAP = {
+  ambatufit: 'AmbatuFit',
+  ambatumove: 'AmbatuMove',
+  ambatunourish: 'AmbatuNourish',
+  ambatunoutrish: 'AmbatuNourish',
+  internal_rag: 'Panduan AmbatuFit',
+};
+const SPECIALTY_NAME_MAP = {
+  doctor: 'Dokter',
+  dietitian: 'Ahli Gizi',
+};
 export function GuidanceCard({ item, status }) {
+  const rawProvider = item?.source?.provider_id || item?.source_provider_id;
+  const providerLabel = rawProvider
+    ? PROVIDER_NAME_MAP[String(rawProvider).toLowerCase()] || 'Panduan Personal'
+    : null;
+  const rawDesc =
+    item?.description || item?.summary || 'Ikuti informasi umum sesuai profil kesehatan Anda.';
+  const cleanDesc = String(rawDesc).replace(/\s*\(Dasar panduan:[^)]*\)\.?\s*/gi, '').trim() || rawDesc;
   return (
     <Card>
-      <TechnicalLabel>
-        {item?.source?.provider_id || item?.source_provider_id || 'PANDUAN PERSONAL'}
-      </TechnicalLabel>
+      {providerLabel ? <TechnicalLabel>{providerLabel}</TechnicalLabel> : null}
       <Text style={styles.cardTitle}>{item?.title || item?.name || 'Informasi kesehatan'}</Text>
-      <Text style={styles.body}>
-        {item?.description || item?.summary || 'Ikuti informasi umum sesuai profil kesehatan Anda.'}
-      </Text>
+      <Text style={styles.body}>{cleanDesc}</Text>
       {status === 'needs_review' ? (
         <Text style={styles.error}>Perlu peninjauan profesional sebelum aktivitas fisik.</Text>
       ) : status === 'unavailable' ? (
@@ -550,19 +704,26 @@ export function GuidanceCard({ item, status }) {
   );
 }
 export function ProfessionalCard({ item, onPress }) {
+  const name = item?.name || item?.display_name || 'Tenaga profesional';
+  const rawSpec = item?.specialty || item?.specialty_name;
+  const specialty = rawSpec
+    ? SPECIALTY_NAME_MAP[String(rawSpec).toLowerCase()] || rawSpec
+    : 'Tenaga Kesehatan';
   return (
     <Pressable accessibilityRole="button" onPress={onPress}>
       <Card>
-        <TechnicalLabel>DIREKTORI / DATA DEMO</TechnicalLabel>
-        <Text style={styles.cardTitle}>
-          {item?.name || item?.display_name || 'Tenaga profesional'}
-        </Text>
-        <Text style={styles.body}>
-          {item?.specialty ||
-            item?.specialty_name ||
-            'Informasi spesialisasi tersedia dari layanan.'}
-        </Text>
-        <Text style={styles.link}>Lihat jadwal ›</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <ProfessionalAvatar
+            specialty={rawSpec}
+            avatarUrl={extractImageUrl(item)}
+            size={50}
+          />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.cardTitle}>{name}</Text>
+            <Text style={styles.bodySmall}>{specialty}</Text>
+          </View>
+          <Text style={styles.link}>Jadwal ›</Text>
+        </View>
       </Card>
     </Pressable>
   );
@@ -572,13 +733,11 @@ export function ProviderAttribution({ children }) {
 }
 export function MedicationSourceAttribution({ source }) {
   if (!source || !source.reference_id || !source.title || !source.verified_at) return null;
+  const formattedDate = formatIndonesianDate(source.verified_at) || source.verified_at;
   return (
-    <View style={{ gap: 2, marginTop: 4 }}>
-      <TechnicalLabel>SUMBER REFERENSI TERVERIFIKASI</TechnicalLabel>
+    <View style={{ gap: 4, marginTop: 4 }}>
       <Text style={styles.body}>{source.title}</Text>
-      <Text style={styles.bodySmall}>Ref: {source.reference_id}</Text>
-      {source.url ? <Text style={styles.bodySmall}>URL: {source.url}</Text> : null}
-      <Text style={styles.bodySmall}>Terverifikasi: {source.verified_at}</Text>
+      <Text style={styles.bodySmall}>Diverifikasi: {formattedDate}</Text>
     </View>
   );
 }
@@ -593,63 +752,62 @@ export function MedicationSafetyNotice({ status = 'informational', message }) {
     status === 'restricted'
       ? undefined
       : status === 'unavailable'
-        ? 'INFORMASI OBAT TIDAK TERSEDIA'
-        : 'INFORMASI KESELAMATAN';
+        ? 'Informasi Obat Tidak Tersedia'
+        : 'Informasi Keselamatan';
   return <SafetyNotice level={level} title={title} message={message} />;
 }
 export function MedicationInformationCard({ item, onPress }) {
   if (!item || !item.source?.reference_id) return null;
   const isLimited = item.category === 'obat_bebas_terbatas';
-  const dotColor = isLimited ? '#2563EB' : '#16A34A';
   const badgeBg = isLimited ? '#EFF6FF' : '#F0FDF4';
   const badgeBorder = isLimited ? '#BFDBFE' : '#BBF7D0';
   return (
     <Pressable accessibilityRole="button" onPress={onPress}>
       <Card>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            alignSelf: 'flex-start',
-            gap: 6,
-            paddingHorizontal: 8,
-            paddingVertical: 4,
-            borderRadius: 999,
-            backgroundColor: badgeBg,
-            borderWidth: 1,
-            borderColor: badgeBorder,
-          }}
-        >
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <View
             style={{
-              width: 10,
-              height: 10,
-              borderRadius: 5,
-              backgroundColor: dotColor,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: 999,
+              backgroundColor: badgeBg,
               borderWidth: 1,
-              borderColor: tokens.color.text,
-            }}
-          />
-          <Text
-            style={{
-              fontFamily: fontFamilies.mono,
-              fontSize: 11,
-              letterSpacing: 0.3,
-              color: tokens.color.text,
+              borderColor: badgeBorder,
             }}
           >
-            {isLimited ? 'OBAT BEBAS TERBATAS' : 'OBAT BEBAS'}
-          </Text>
+            <MedicationCategoryMark category={item.category} size={14} />
+            <Text
+              style={{
+                fontFamily: fontFamilies.bodySemiBold,
+                fontSize: 13,
+                lineHeight: 18,
+                color: tokens.color.text,
+              }}
+            >
+              {isLimited ? 'Obat Bebas Terbatas' : 'Obat Bebas'}
+            </Text>
+          </View>
+          <Text style={styles.link}>Detail ›</Text>
         </View>
-        <Text style={styles.cardTitle}>{item.display_name}</Text>
-        <Text style={styles.bodySmall}>Kandungan aktif: {item.active_ingredient}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <DosageFormVisual
+            dosageForm={item.dosage_form}
+            name={item.display_name}
+            size={48}
+          />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text style={[styles.cardTitle, { marginTop: 0 }]}>{item.display_name}</Text>
+            <Text style={[styles.bodySmall, { marginTop: 0 }]}>{item.active_ingredient}</Text>
+          </View>
+        </View>
         {Array.isArray(item.general_indications) && item.general_indications.length > 0 ? (
-          <Text style={styles.bodySmall}>
-            Indikasi umum: {item.general_indications.join(', ')}
+          <Text style={styles.bodySmall} numberOfLines={2}>
+            {item.general_indications.join(', ')}
           </Text>
         ) : null}
-        <ProviderAttribution>Sumber: {item.source?.title}</ProviderAttribution>
-        <Text style={styles.link}>Lihat peringatan & kontraindikasi ›</Text>
       </Card>
     </Pressable>
   );
@@ -855,14 +1013,16 @@ export function EvidenceInput({ evidence, value, onChange, error }) {
                 key={String(v)}
                 onPress={() => onChange(v)}
                 style={{
-                  minWidth: 38,
-                  paddingVertical: 8,
+                  minWidth: 44,
+                  minHeight: 44,
+                  paddingVertical: 10,
                   paddingHorizontal: 10,
                   borderRadius: tokens.radius.sm,
                   borderWidth: 1,
                   borderColor: selected ? tokens.color.text : tokens.color.border,
                   backgroundColor: selected ? tokens.color.primary : tokens.color.surface,
                   alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
                 <Text style={styles.bodySmall}>{String(v)}</Text>
@@ -879,7 +1039,11 @@ export function EvidenceInput({ evidence, value, onChange, error }) {
     const suggestions = q
       ? options
           .filter((opt) => {
-            const lbl = (typeof opt === 'object' ? opt.label_id : String(opt)).toLowerCase();
+            const lbl = String(
+              opt && typeof opt === 'object'
+                ? (opt.label_id ?? opt.label ?? opt.value ?? '')
+                : (opt ?? ''),
+            ).toLowerCase();
             return lbl.includes(q);
           })
           .slice(0, 5)
@@ -932,7 +1096,7 @@ export function EvidenceInput({ evidence, value, onChange, error }) {
               <Pressable
                 key={String(code)}
                 onPress={() => removeChoice(code)}
-                style={[styles.option, styles.selected, { minHeight: 36, paddingVertical: 6, paddingHorizontal: 10 }]}
+                style={[styles.option, styles.selected, { minHeight: 44, paddingVertical: 8, paddingHorizontal: 12 }]}
               >
                 <Text style={styles.bodySmall}>{labelForVal(code)} ×</Text>
               </Pressable>
@@ -949,7 +1113,7 @@ export function EvidenceInput({ evidence, value, onChange, error }) {
                 <Pressable
                   key={String(v)}
                   onPress={() => addChoice(v)}
-                  style={[styles.option, { minHeight: 40, paddingVertical: 8 }]}
+                  style={[styles.option, { minHeight: 44, paddingVertical: 10 }]}
                 >
                   <Text style={styles.bodySmall}>+ {lbl}</Text>
                 </Pressable>
@@ -1143,9 +1307,9 @@ const styles = {
     gap: 4,
   },
   badgeText: {
-    fontFamily: fontFamilies.bodyMedium,
-    fontSize: 12,
-    lineHeight: 16,
+    fontFamily: fontFamilies.bodySemiBold,
+    fontSize: 13,
+    lineHeight: 18,
     letterSpacing: 0.1,
   },
   primary: {
@@ -1277,7 +1441,7 @@ const styles = {
     backgroundColor: tokens.color.surface,
     elevation: 0,
   },
-  link: { fontFamily: fontFamilies.bodySemiBold, color: tokens.color.text, marginTop: 8 },
+  link: { fontFamily: fontFamilies.bodySemiBold, color: tokens.color.accent, marginTop: 8 },
   option: {
     minHeight: 44,
     borderWidth: 1,

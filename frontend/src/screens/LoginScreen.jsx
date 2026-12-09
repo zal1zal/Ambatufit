@@ -89,8 +89,9 @@ export function LoginScreen({ navigation }) {
     };
   }, []);
   const submit = async () => {
+    const cleanEmail = email.trim();
     const e = {};
-    if (!/^\S+@\S+\.\S+$/.test(email)) e.email = 'Masukkan alamat email yang valid.';
+    if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) e.email = 'Masukkan alamat email yang valid.';
     if (!password) e.password = 'Masukkan kata sandi.';
     else if (mode === 'register' && password.length < 6) {
       e.password = 'Kata sandi minimal 6 karakter.';
@@ -101,7 +102,6 @@ export function LoginScreen({ navigation }) {
     if (Object.keys(e).length) return;
     setBusy(true);
     try {
-      const cleanEmail = email.trim();
       if (mode === 'register') {
         const cleanName = displayName.trim();
         await (auth.register
@@ -190,21 +190,12 @@ export function LoginScreen({ navigation }) {
           }}
         >
           {mode === 'register'
-            ? 'Daftar akun baru untuk menyimpan profil, penilaian gejala, dan rencana personal.'
-            : `Lanjutkan perjalanan kesehatanmu dengan aman.${reduceMotion ? ' (Reduced Motion)' : ''}`}
+            ? 'Daftar untuk menyimpan profil dan rencana personal.'
+            : 'Lanjutkan perjalanan kesehatanmu dengan aman.'}
         </Text>
       </View>
 
       <View style={{ paddingHorizontal: 16, paddingTop: 20, paddingBottom: 24, gap: 12 }}>
-        <View style={{ gap: 6 }}>
-          <TechnicalLabel>AUTH / AKSES AKUN</TechnicalLabel>
-          <Text style={styles.subtitle}>
-            {mode === 'register'
-              ? 'Lengkapi data akun di bawah untuk mulai menggunakan AmbatuFit.'
-              : 'Masuk untuk mengakses data yang tersimpan.'}
-          </Text>
-        </View>
-
         {mode === 'register' && (
           <TextField
             label="Nama tampilan · opsional"
@@ -264,9 +255,6 @@ export function LoginScreen({ navigation }) {
             gap: 4,
           }}
         >
-          <Text style={[styles.micro, { color: tokens.color.text }]}>
-            AKSES AMAN / PERSONAL HEALTH INTELLIGENCE
-          </Text>
           <Text style={[styles.bodySmall, { marginTop: 0 }]}>
             Penilaian awal bersifat informatif, bukan diagnosis medis.
           </Text>

@@ -83,7 +83,7 @@ test('AssistantChatScreen sends message and displays RAG citations', async () =>
       view.getByText('Diabetes melitus adalah kondisi kronis terkait pengaturan gula darah.'),
     ).toBeTruthy(),
   );
-  expect(view.getByText(/Diabetes — https:\/\/medlineplus\.gov\/diabetes\.html/)).toBeTruthy();
+  expect(view.getByText(/Diabetes ↗/)).toBeTruthy();
 });
 
 test('DiseaseSearchScreen searches via backend and displays ICD badge and aliases', async () => {
@@ -107,7 +107,7 @@ test('DiseaseSearchScreen searches via backend and displays ICD badge and aliase
   fireEvent.press(view.getByRole('button', { name: 'Cari Penyakit' }));
 
   await waitFor(() => expect(view.getByText('Hipertensi (Tekanan Darah Tinggi)')).toBeTruthy());
-  expect(view.getByText('KODE ICD-10: I10')).toBeTruthy();
+  expect(view.getByText('ICD-10 I10')).toBeTruthy();
 });
 
 test('PersonalizedPlanScreen displays tables, clean guidance notes, and draft activation', async () => {
@@ -165,8 +165,9 @@ test('PersonalizedPlanScreen displays tables, clean guidance notes, and draft ac
   await waitFor(() =>
     expect(view.getByText('Mengelola pola makan bergizi seimbang sesuai preferensi')).toBeTruthy(),
   );
-  expect(view.getByText('2. TABEL JADWAL HARIAN YANG MUDAH DIIKUTI')).toBeTruthy();
-  expect(view.getByText('Pedoman Piring Sehat')).toBeTruthy();
+  expect(view.getByText('Jadwal Harian')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: 'Gizi & Kebiasaan' }));
+  expect(view.getByText('• Pedoman Piring Sehat')).toBeTruthy();
 
   fireEvent.press(view.getByRole('button', { name: 'Konfirmasi & Aktifkan Rencana' }));
   await waitFor(() => expect(ApiService.plans.activate).toHaveBeenCalledWith('plan-1'));
