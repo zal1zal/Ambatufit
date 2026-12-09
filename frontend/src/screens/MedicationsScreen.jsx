@@ -101,7 +101,10 @@ function parseBpomNie(rawCode) {
 }
 
 export function MedicationsScreen({ navigation, route }) {
-  const assessmentId = route?.params?.assessment_id;
+  const [bypassAssessment, setBypassAssessment] = useState(false);
+  const assessmentId = bypassAssessment ? undefined : route?.params?.assessment_id;
+  const allowFallbackOtc = Boolean(route?.params?.fallback_otc) && !bypassAssessment;
+  const [fallbackOtcItems, setFallbackOtcItems] = useState([]);
   const [query, setQuery] = useState('');
   const [indication, setIndication] = useState('');
   const [activeFilter, setActiveFilter] = useState('Semua');
@@ -135,7 +138,6 @@ export function MedicationsScreen({ navigation, route }) {
     setLoading(true);
     if (canSearchKnowledge) setKnowledgeLoading(true);
     setError('');
-    setData(null);
     try {
       const corePromise = assessmentId
         ? ApiService.medications.forAssessment(assessmentId)
@@ -146,6 +148,22 @@ export function MedicationsScreen({ navigation, route }) {
       const [res, kr] = await Promise.all([corePromise, knowledgePromise]);
       setData(res);
       if (canSearchKnowledge) setKnowledgeRes(kr);
+      if (
+        assessmentId &&
+        allowFallbackOtc &&
+        (res?.information_status === 'restricted' ||
+          (res?.information_status === 'available' && !(res?.items || []).length))
+      ) {
+        try {
+          const otcRes = await ApiService.medications.search({ query: '', indication: '' });
+          const gentleOtc = records(otcRes).filter((m) => m?.category === 'obat_bebas');
+          setFallbackOtcItems(gentleOtc);
+        } catch {
+          setFallbackOtcItems([]);
+        }
+      } else {
+        setFallbackOtcItems([]);
+      }
     } catch (e) {
       setError(getError(e));
     } finally {
@@ -286,7 +304,9 @@ export function MedicationsScreen({ navigation, route }) {
       route={route || { name: ROUTES.Medications }}
       title="Informasi Obat"
     >
-      <SafetyNotice level="review_recommended" message={t('medication.disclaimer')} />
+      {infoStatus !== 'restricted' ? (
+        <SafetyNotice level="review_recommended" message={t('medication.disclaimer')} />
+      ) : null}
       {!assessmentId && (
         <Card>
           <TextField
@@ -314,12 +334,12 @@ export function MedicationsScreen({ navigation, route }) {
                     minHeight: 44,
                     justifyContent: 'center',
                     paddingVertical: 8,
-                    paddingHorizontal: 12,
-                    borderRadius: tokens.radius.sm,
+                    paddingHorizontal: 14,
+                    borderRadius: tokens.radius.pill,
                     borderWidth: 1,
-                    borderColor: selected ? tokens.color.text : tokens.color.border,
+                    borderColor: selected ? tokens.color.accent : tokens.color.border,
                     backgroundColor: selected
-                      ? tokens.color.warningBackground
+                      ? tokens.color.accentBackground
                       : tokens.color.surface,
                   }}
                 >
@@ -327,7 +347,7 @@ export function MedicationsScreen({ navigation, route }) {
                     style={{
                       fontFamily: fontFamilies.bodySemiBold,
                       fontSize: 13,
-                      color: tokens.color.text,
+                      color: selected ? tokens.color.accent : tokens.color.text,
                     }}
                   >
                     {selected ? `✓ ${f.label}` : f.label}
@@ -421,16 +441,88 @@ export function MedicationsScreen({ navigation, route }) {
           )}
         </AccordionSection>
       )}
-      <DataState loading={loading} error={error} reload={() => load()} />
+      <DataState loading={loading && !data} error={error} reload={() => load()} />
+      {loading && data ? (
+        <Text style={[styles.bodySmall, { marginTop: 0 }]}>Memperbarui daftar informasi obat...</Text>
+      ) : null}
+      {!loading && !error && infoStatus === 'available' && items.length > 0 ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Text style={styles.sectionTitle}>
+            {query.trim() ? 'Hasil pencarian' : 'Katalog obat bebas'}
+          </Text>
+          <TechnicalLabel>{items.length} obat</TechnicalLabel>
+        </View>
+      ) : null}
       {!loading && !error && infoStatus === 'restricted' && (
         <>
           <MedicationSafetyNotice
             status="restricted"
             message={data?.message || t('medications.restricted')}
           />
+          {fallbackOtcItems.length > 0 ? (
+            <>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={styles.sectionTitle}>Referensi Obat Bebas (Ringan)</Text>
+                <TechnicalLabel>{fallbackOtcItems.length} obat</TechnicalLabel>
+              </View>
+              <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                Hanya menampilkan referensi golongan Obat Bebas (lingkaran hijau, bukan obat keras). Tetap baca aturan pakai dan konsultasikan ke dokter bila keluhan berlanjut.
+              </Text>
+              {fallbackOtcItems.map((item) => {
+                const matchedAllergies = findMatchedAllergies(
+                  `${item.display_name} ${item.active_ingredient}`,
+                  userAllergies,
+                );
+                return (
+                  <View key={item.id} style={{ gap: 4 }}>
+                    {matchedAllergies.length > 0 && (
+                      <SafetyNotice
+                        level="urgent"
+                        message={`Peringatan Alergi: Obat ini terkait dengan alergi "${matchedAllergies.join(', ')}" pada profil Anda. Konsultasikan ke dokter/apoteker sebelum menggunakan.`}
+                      />
+                    )}
+                    <MedicationInformationCard
+                      item={item}
+                      onPress={() =>
+                        navigation.navigate(ROUTES.MedicationDetail, {
+                          medication_id: item.id,
+                          medication_item: item,
+                        })
+                      }
+                    />
+                  </View>
+                );
+              })}
+            </>
+          ) : (
+            <Card compact style={{ gap: 8 }}>
+              <Text style={[styles.cardTitle, { marginTop: 0 }]}>
+                Langkah aman sebelum menggunakan obat
+              </Text>
+              <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                • Hindari minum obat bebas tanpa anjuran dokter untuk keluhan dengan tanda perhatian ini.
+              </Text>
+              <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                • Siapkan daftar keluhan, durasi, serta riwayat alergi obat saat berkonsultasi.
+              </Text>
+              <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                • Jika gejala memburuk atau muncul tanda darurat, segera ke fasilitas kesehatan terdekat.
+              </Text>
+            </Card>
+          )}
           <PrimaryButton
             title="Konsultasi Dokter / Profesional"
             onPress={() => navigation.navigate(ROUTES.Professionals, { assessment_id: assessmentId })}
+          />
+          <SecondaryButton
+            title="Buka Katalog Umum Obat Bebas"
+            onPress={() => {
+              setBypassAssessment(true);
+              setFallbackOtcItems([]);
+              setQuery('');
+              setIndication('');
+              setActiveFilter('Semua');
+            }}
           />
         </>
       )}

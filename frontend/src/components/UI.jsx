@@ -812,9 +812,15 @@ export function MedicationInformationCard({ item, onPress }) {
   const isLimited = item.category === 'obat_bebas_terbatas';
   const badgeBg = isLimited ? '#EFF6FF' : '#F0FDF4';
   const badgeBorder = isLimited ? '#BFDBFE' : '#BBF7D0';
+  const indications = Array.isArray(item.general_indications)
+    ? item.general_indications
+        .map((s) => String(s || '').trim())
+        .filter(Boolean)
+        .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+    : [];
   return (
     <Pressable accessibilityRole="button" onPress={onPress}>
-      <Card>
+      <Card style={{ gap: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <View
             style={{
@@ -847,17 +853,52 @@ export function MedicationInformationCard({ item, onPress }) {
           <DosageFormVisual
             dosageForm={item.dosage_form}
             name={item.display_name}
-            size={48}
+            size={56}
           />
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Text style={[styles.cardTitle, { marginTop: 0 }]}>{item.display_name}</Text>
-            <Text style={[styles.bodySmall, { marginTop: 0 }]}>{item.active_ingredient}</Text>
+          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+            <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16, lineHeight: 22 }]}>
+              {item.display_name}
+            </Text>
+            <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>
+              Zat aktif: {item.active_ingredient}
+            </Text>
           </View>
         </View>
-        {Array.isArray(item.general_indications) && item.general_indications.length > 0 ? (
-          <Text style={styles.bodySmall} numberOfLines={2}>
-            {item.general_indications.join(', ')}
-          </Text>
+        {indications.length > 0 ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              gap: 6,
+              paddingTop: 8,
+              borderTopWidth: 1,
+              borderTopColor: tokens.color.grid,
+            }}
+          >
+            {indications.slice(0, 3).map((ind, idx) => (
+              <View
+                key={`ind-${idx}`}
+                style={{
+                  backgroundColor: tokens.color.background,
+                  borderRadius: tokens.radius.sm,
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                }}
+              >
+                <Text
+                  numberOfLines={2}
+                  style={{
+                    fontFamily: fontFamilies.bodyMedium,
+                    fontSize: 13,
+                    lineHeight: 18,
+                    color: tokens.color.textMuted,
+                  }}
+                >
+                  {ind}
+                </Text>
+              </View>
+            ))}
+          </View>
         ) : null}
       </Card>
     </Pressable>

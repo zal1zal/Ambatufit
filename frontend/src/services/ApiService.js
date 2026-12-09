@@ -290,7 +290,10 @@ export const ApiService = {
     search: ({ query, indication, limit = 20, offset = 0 } = {}) =>
       checked(
         medicationInformationSchema,
-        core(`/medications${qs({ query, indication, limit, offset })}`),
+        request({
+          path: `/medications${qs({ query, indication, limit, offset })}`,
+          timeout: 25000,
+        }),
       ),
     get: (id) => checked(medicationDetailSchema, core(`/medications/${encodeURIComponent(id)}`)),
     barcodeLookup: (code) =>
