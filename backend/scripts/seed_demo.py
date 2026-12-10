@@ -260,21 +260,30 @@ def _ensure_demo_user_rich_data(db):
                 now - timedelta(days=2),
                 "Tidur 7 jam, minum 7 gelas air putih, dan jalan santai sore 25 menit. Badan terasa lebih bugar.",
                 ["bugar", "jalan_santai"],
-                ["Oatmeal + susu rendah lemak", "Nasi + dada ayam panggang + sayur"],
+                [
+                    {"name": "Oatmeal + susu rendah lemak", "portions": 1.0, "portion_unit": "porsi", "provider_id": "ambatufit_manual"},
+                    {"name": "Nasi + dada ayam panggang + sayur", "portions": 1.0, "portion_unit": "porsi", "provider_id": "ambatufit_manual"},
+                ],
             ),
             (
                 "mon-demo-002",
                 now - timedelta(days=1),
                 "Tidur 6,5 jam, minum 6 gelas air. Bahu agak pegal setelah kuliah seharian, sudah peregangan 15 menit.",
                 ["pegal_ringan", "peregangan"],
-                ["Roti gandum + telur rebus", "Ikan kembung + tempe + brokoli"],
+                [
+                    {"name": "Roti gandum + telur rebus", "portions": 1.0, "portion_unit": "porsi", "provider_id": "ambatufit_manual"},
+                    {"name": "Ikan kembung + tempe + brokoli", "portions": 1.0, "portion_unit": "porsi", "provider_id": "ambatufit_manual"},
+                ],
             ),
             (
                 "mon-demo-003",
                 now - timedelta(hours=3),
                 "Tidur 7,5 jam, minum 8 gelas air. Energi stabil dan siap latihan ringan sore ini.",
                 ["energi_stabil", "tidur_cukup"],
-                ["Yogurt plain + pisang", "Nasi merah + tahu tempe + tumis bayam"],
+                [
+                    {"name": "Yogurt plain + pisang", "portions": 1.0, "portion_unit": "porsi", "provider_id": "ambatufit_manual"},
+                    {"name": "Nasi merah + tahu tempe + tumis bayam", "portions": 1.0, "portion_unit": "porsi", "provider_id": "ambatufit_manual"},
+                ],
             ),
         ]
         for mid, rec_at, note, tags, meals in demo_entries:

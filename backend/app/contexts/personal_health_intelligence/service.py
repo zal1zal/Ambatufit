@@ -17,6 +17,7 @@ from app.schemas.health import (
     GuidanceSource,
     MonitoringEntryRequest,
     MonitoringEntryResponse,
+    MealPortionLogItem,
     CapabilityResponse,
 )
 from app.contexts.personal_health_intelligence.repository import HealthRepository
@@ -26,6 +27,35 @@ from app.contexts.personal_health_intelligence.guidance import generate_guidance
 from app.config import settings
 from app.clients.ai_client import ai_client
 from app.clients.integration_client import integration_client
+
+
+def _normalize_meal_logs(raw_json: Optional[str]) -> List[MealPortionLogItem]:
+    try:
+        parsed = json.loads(raw_json or "[]")
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(parsed, list):
+        return []
+    normalized: List[MealPortionLogItem] = []
+    for item in parsed:
+        if isinstance(item, str):
+            name = item.strip()
+            if not name:
+                continue
+            normalized.append(
+                MealPortionLogItem(
+                    name=name[:160],
+                    portions=1.0,
+                    portion_unit="porsi",
+                    provider_id="ambatufit_manual",
+                )
+            )
+        elif isinstance(item, dict):
+            try:
+                normalized.append(MealPortionLogItem.model_validate(item))
+            except Exception:
+                continue
+    return normalized
 
 
 def _match_text_to_options(text: str, options: List[Any], *, multi: bool = False) -> List[Any]:
@@ -462,7 +492,7 @@ class HealthService:
             recorded_at=entry.recorded_at,
             wellbeing_note=entry.wellbeing_note,
             symptom_tags=json.loads(entry.symptom_tags_json or "[]"),
-            meal_logs=json.loads(entry.meal_logs_json or "[]"),
+            meal_logs=_normalize_meal_logs(entry.meal_logs_json),
         )
 
     def list_monitoring_entries(self, user_id: str, limit: int = 20, offset: int = 0) -> Tuple[List[MonitoringEntryResponse], int]:
@@ -474,7 +504,7 @@ class HealthService:
                 recorded_at=e.recorded_at,
                 wellbeing_note=e.wellbeing_note,
                 symptom_tags=json.loads(e.symptom_tags_json or "[]"),
-                meal_logs=json.loads(e.meal_logs_json or "[]"),
+                meal_logs=_normalize_meal_logs(e.meal_logs_json),
             )
             for e in items
         ]
