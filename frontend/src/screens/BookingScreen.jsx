@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, Platform, Text, View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import {
@@ -31,6 +31,11 @@ export function BookingScreen({ navigation, route }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const handleToggleShare = (next) => {
+    if (next && !assessment_id) {
+      setError('Buka Pemesanan dari halaman Hasil/Riwayat Penilaian untuk melampirkan ringkasan gejala.');
+      return;
+    }
+    setError('');
     setShare(next);
     if (next && !expiry.trim()) {
       setExpiry(new Date(Date.now() + 7 * 86400000).toISOString());
@@ -72,9 +77,13 @@ export function BookingScreen({ navigation, route }) {
           consentError = `Pemesanan tersimpan, tetapi izin berbagi tidak diberikan: ${getError(e)}`;
         }
       }
-      setBookingSuccessNotice('Pemesanan konsultasi berhasil dikonfirmasi.');
+      setBookingSuccessNotice(
+        consentError || 'Pemesanan konsultasi berhasil dikonfirmasi.',
+      );
       navigation.replace(ROUTES.MyBookings);
-      if (consentError) Alert.alert('Pemesanan tersimpan', consentError);
+      if (consentError && Platform.OS !== 'web') {
+        Alert.alert('Pemesanan tersimpan', consentError);
+      }
     } catch (e) {
       setError(getError(e));
     } finally {

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
-import { ProfessionalCard, SecondaryButton } from '../components/UI';
+import { Card, ProfessionalCard, SecondaryButton, StatusBadge, uiStyles as styles } from '../components/UI';
 import { records, useRemote, DataState, Page } from './screenHelpers';
 
 export function ProfessionalsScreen({ navigation, route }) {
@@ -20,6 +20,16 @@ export function ProfessionalsScreen({ navigation, route }) {
       route={route}
       title="Tenaga Profesional"
     >
+      {route?.params?.assessment_id ? (
+        <Card compact tone="accent" style={{ gap: 6 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <Text style={[styles.bodySmall, { marginTop: 0, flex: 1 }]}>
+              Ringkasan hasil cek gejala siap dilampirkan saat Anda memilih jadwal konsultasi.
+            </Text>
+            <StatusBadge label="Penilaian terlampir" variant="info" />
+          </View>
+        </Card>
+      ) : null}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {[
           ['', 'Semua'],
@@ -39,7 +49,15 @@ export function ProfessionalsScreen({ navigation, route }) {
         loading={r.loading}
         error={r.error}
         reload={r.reload}
-        empty={items.length ? '' : 'Direktori tenaga profesional belum tersedia.'}
+        empty={
+          items.length
+            ? ''
+            : specialty === 'doctor'
+              ? 'Belum ada dokter yang tersedia saat ini.'
+              : specialty === 'dietitian'
+                ? 'Belum ada ahli gizi yang tersedia saat ini.'
+                : 'Direktori tenaga profesional belum tersedia.'
+        }
       />
       {items.map((x) => (
         <ProfessionalCard

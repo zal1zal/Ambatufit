@@ -21,7 +21,7 @@ import {
   formatIndonesianDate,
   uiStyles as styles,
 } from '../components/UI';
-import { DataState, Page, getError } from './screenHelpers';
+import { DataState, Page, findMatchedAllergies, getError } from './screenHelpers';
 import {
   clampBarWidth,
   computeDailyAdequacy,
@@ -76,6 +76,7 @@ export function NutritionScreen({ navigation, route }) {
   const [nourishAuthBusy, setNourishAuthBusy] = useState(false);
   const [nourishAuthError, setNourishAuthError] = useState('');
   const [usingIntegrationMode, setUsingIntegrationMode] = useState(false);
+  const [userAllergies, setUserAllergies] = useState([]);
 
   // Rekomendasi Produk & Merek (AmbatuNourish)
   const [productQuery, setProductQuery] = useState('');
@@ -383,8 +384,29 @@ export function NutritionScreen({ navigation, route }) {
   };
 
   useEffect(() => {
+    let alive = true;
+    ApiService.profile
+      ?.get?.()
+      ?.then((prof) => {
+        if (alive && Array.isArray(prof?.allergies)) setUserAllergies(prof.allergies);
+      })
+      ?.catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
     loadAll();
   }, [configured]);
+
+  useEffect(() => {
+    if (!navigation?.addListener) return undefined;
+    const unsub = navigation.addListener('focus', () => {
+      loadAll();
+    });
+    return unsub;
+  }, [navigation, configured]);
 
   const savePreferences = async () => {
     if (!preference?.id) {
@@ -508,45 +530,77 @@ export function NutritionScreen({ navigation, route }) {
                 </View>
               )}
 
-              {linked === false && !usingIntegrationMode && (
-                <View
-                  style={{
-                    backgroundColor: tokens.color.accentBackground,
-                    borderWidth: 1,
-                    borderColor: tokens.color.accent,
-                    borderRadius: tokens.radius.md,
-                    padding: 16,
-                    gap: 10,
-                  }}
-                >
-                  <Text style={[styles.cardTitle, { marginTop: 0 }]}>Hubungkan akun AmbatuNourish</Text>
-                  <Text style={[styles.bodySmall, { color: tokens.color.text, marginTop: 0 }]}>
-                    Target dari rencana gizi akan muncul otomatis setelah Anda masuk dengan akun
-                    AmbatuNourish.
-                  </Text>
-                  <TextField
-                    label="Email AmbatuNourish"
-                    value={nourishEmail}
-                    onChangeText={setNourishEmail}
-                    placeholder="email@ambatunourish.com"
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                  />
-                  <TextField
-                    label="Kata sandi AmbatuNourish"
-                    value={nourishPassword}
-                    onChangeText={setNourishPassword}
-                    placeholder="Masukkan kata sandi"
-                    secureTextEntry
-                  />
-                  {nourishAuthError ? <Text style={styles.error}>{nourishAuthError}</Text> : null}
-                  <PrimaryButton
-                    title="Masuk & Hubungkan Akun"
-                    onPress={handleNourishLogin}
-                    loading={nourishAuthBusy}
-                  />
-                  <SecondaryButton title="Muat Ulang Status Tautan" onPress={loadAll} />
-                </View>
+              {linked === false && (
+                usingIntegrationMode ? (
+                  <AccordionSection
+                    title="Hubungkan akun AmbatuNourish"
+                    summary="Masuk untuk penilaian kecocokan produk, preferensi, & perbandingan"
+                  >
+                    <Text style={[styles.bodySmall, { color: tokens.color.text, marginTop: 0 }]}>
+                      Saat ini menampilkan target dari Rencana Personal & katalog integrasi. Masuk ke akun AmbatuNourish untuk sinkronisasi penuh.
+                    </Text>
+                    <TextField
+                      label="Email AmbatuNourish"
+                      value={nourishEmail}
+                      onChangeText={setNourishEmail}
+                      placeholder="email@ambatunourish.com"
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                    />
+                    <TextField
+                      label="Kata sandi AmbatuNourish"
+                      value={nourishPassword}
+                      onChangeText={setNourishPassword}
+                      placeholder="Masukkan kata sandi"
+                      secureTextEntry
+                    />
+                    {nourishAuthError ? <Text style={styles.error}>{nourishAuthError}</Text> : null}
+                    <PrimaryButton
+                      title="Masuk & Hubungkan Akun"
+                      onPress={handleNourishLogin}
+                      loading={nourishAuthBusy}
+                    />
+                  </AccordionSection>
+                ) : (
+                  <View
+                    style={{
+                      backgroundColor: tokens.color.accentBackground,
+                      borderWidth: 1,
+                      borderColor: tokens.color.accent,
+                      borderRadius: tokens.radius.md,
+                      padding: 16,
+                      gap: 10,
+                    }}
+                  >
+                    <Text style={[styles.cardTitle, { marginTop: 0 }]}>Hubungkan akun AmbatuNourish</Text>
+                    <Text style={[styles.bodySmall, { color: tokens.color.text, marginTop: 0 }]}>
+                      Target dari rencana gizi akan muncul otomatis setelah Anda masuk dengan akun
+                      AmbatuNourish.
+                    </Text>
+                    <TextField
+                      label="Email AmbatuNourish"
+                      value={nourishEmail}
+                      onChangeText={setNourishEmail}
+                      placeholder="email@ambatunourish.com"
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                    />
+                    <TextField
+                      label="Kata sandi AmbatuNourish"
+                      value={nourishPassword}
+                      onChangeText={setNourishPassword}
+                      placeholder="Masukkan kata sandi"
+                      secureTextEntry
+                    />
+                    {nourishAuthError ? <Text style={styles.error}>{nourishAuthError}</Text> : null}
+                    <PrimaryButton
+                      title="Masuk & Hubungkan Akun"
+                      onPress={handleNourishLogin}
+                      loading={nourishAuthBusy}
+                    />
+                    <SecondaryButton title="Muat Ulang Status Tautan" onPress={loadAll} />
+                  </View>
+                )
               )}
 
               {/* Ringkasan Kecukupan Gizi Harian */}
@@ -707,41 +761,6 @@ export function NutritionScreen({ navigation, route }) {
                   )}
                 </View>
               </View>
-
-              {plan?.targets ? (
-                <AccordionSection
-                  title="Rincian Target Rencana"
-                  summary={`Energi ${targets.energy ?? '–'} kkal · Protein ${targets.protein ?? '–'} g`}
-                >
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                    {[
-                      { label: 'Energi', value: targets.energy != null ? `${targets.energy} kkal` : 'Belum ada data' },
-                      { label: 'Protein', value: targets.protein != null ? `${targets.protein} g` : 'Belum ada data' },
-                      { label: 'Karbohidrat', value: targets.carbs != null ? `${targets.carbs} g` : 'Belum ada data' },
-                      { label: 'Lemak', value: targets.fat != null ? `${targets.fat} g` : 'Belum ada data' },
-                    ].map((cell) => (
-                      <View
-                        key={cell.label}
-                        style={{
-                          flexGrow: 1,
-                          minWidth: '45%',
-                          backgroundColor: tokens.color.background,
-                          borderRadius: tokens.radius.sm,
-                          padding: 10,
-                          gap: 2,
-                        }}
-                      >
-                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12 }]}>
-                          {cell.label}
-                        </Text>
-                        <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16 }]}>
-                          {cell.value}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </AccordionSection>
-              ) : null}
 
               {(!usingIntegrationMode || preference) && (
               <Card compact style={{ gap: 10 }}>
@@ -1093,6 +1112,18 @@ export function NutritionScreen({ navigation, route }) {
                           </Text>
                         ) : null}
 
+                        {(() => {
+                          const matchedAllergies = findMatchedAllergies(
+                            `${brandTitle} ${product.ingredients || ''}`,
+                            userAllergies,
+                          );
+                          return matchedAllergies.length > 0 ? (
+                            <Text style={[styles.error, { marginTop: 0 }]}>
+                              Peringatan alergi profil: mengandung {matchedAllergies.join(', ')}.
+                            </Text>
+                          ) : null;
+                        })()}
+
                         <View
                           style={{
                             flexDirection: 'row',
@@ -1119,6 +1150,9 @@ export function NutritionScreen({ navigation, route }) {
                                       facts.energyKcal,
                                       facts.calories,
                                     ),
+                                    protein_g: pickNum(facts.proteinG, facts.protein_g, facts.protein),
+                                    carbs_g: pickNum(facts.carbsG, facts.carbs_g, facts.carbs),
+                                    fat_g: pickNum(facts.fatG, facts.fat_g, facts.fat),
                                   },
                                 },
                               })
@@ -1141,7 +1175,7 @@ export function NutritionScreen({ navigation, route }) {
                                 color: tokens.color.accent,
                               }}
                             >
-                              + Tambah ke Rencana Makan
+                              + Catat Asupan Harian
                             </Text>
                           </Pressable>
 
@@ -1219,7 +1253,7 @@ export function NutritionScreen({ navigation, route }) {
 
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Catat Rencana Makan"
+                    accessibilityLabel="Catat Asupan di Perkembangan"
                     onPress={() =>
                       navigation.navigate(ROUTES.MainTabs, { screen: ROUTES.Progress })
                     }
@@ -1241,7 +1275,7 @@ export function NutritionScreen({ navigation, route }) {
                         textAlign: 'center',
                       }}
                     >
-                      Catat Rencana Makan
+                      Catat Asupan Harian
                     </Text>
                   </Pressable>
                 </View>

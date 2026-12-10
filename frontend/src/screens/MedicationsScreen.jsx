@@ -82,6 +82,10 @@ export function MedicationsScreen({ navigation, route }) {
   const [bypassAssessment, setBypassAssessment] = useState(false);
   const assessmentId = bypassAssessment ? undefined : route?.params?.assessment_id;
   const allowFallbackOtc = Boolean(route?.params?.fallback_otc) && !bypassAssessment;
+
+  useEffect(() => {
+    setBypassAssessment(false);
+  }, [route?.params?.assessment_id]);
   const [fallbackOtcItems, setFallbackOtcItems] = useState([]);
   const [query, setQuery] = useState('');
   const [indication, setIndication] = useState('');
@@ -628,20 +632,54 @@ export function MedicationsScreen({ navigation, route }) {
         />
       )}
       {!loading && !error && infoStatus === 'available' && !items.length && !productHits.length && !knowledgeLoading && (
-        <ScreenState
-          title="Tidak ada hasil cocok"
-          message={
-            categoryFilter !== 'all' && rawItems.length > 0
-              ? 'Tidak ada obat pada golongan yang dipilih untuk pencarian ini.'
-              : data?.message || t('medications.empty')
-          }
-          action={categoryFilter !== 'all' && rawItems.length > 0 ? 'Tampilkan semua golongan' : undefined}
-          onPress={
-            categoryFilter !== 'all' && rawItems.length > 0
-              ? () => setCategoryFilter('all')
-              : undefined
-          }
-        />
+        fallbackOtcItems.length > 0 ? (
+          <View style={{ gap: 10 }}>
+            <SafetyNotice
+              level="info"
+              message="Belum ada obat khusus untuk penilaian ini. Berikut referensi obat bebas (OTC) umum yang dapat dibaca."
+            />
+            {fallbackOtcItems.map((item) => {
+              const matchedAllergies = findMatchedAllergies(
+                `${item.display_name} ${item.active_ingredient}`,
+                userAllergies,
+              );
+              return (
+                <View key={item.id} style={{ gap: 4 }}>
+                  {matchedAllergies.length > 0 && (
+                    <SafetyNotice
+                      level="urgent"
+                      message={`Peringatan Alergi: Obat ini terkait dengan alergi "${matchedAllergies.join(', ')}" pada profil Anda.`}
+                    />
+                  )}
+                  <MedicationInformationCard
+                    item={item}
+                    onPress={() =>
+                      navigation.navigate(ROUTES.MedicationDetail, {
+                        medication_id: item.id,
+                        medication_item: item,
+                      })
+                    }
+                  />
+                </View>
+              );
+            })}
+          </View>
+        ) : (
+          <ScreenState
+            title="Tidak ada hasil cocok"
+            message={
+              categoryFilter !== 'all' && rawItems.length > 0
+                ? 'Tidak ada obat pada golongan yang dipilih untuk pencarian ini.'
+                : data?.message || t('medications.empty')
+            }
+            action={categoryFilter !== 'all' && rawItems.length > 0 ? 'Tampilkan semua golongan' : undefined}
+            onPress={
+              categoryFilter !== 'all' && rawItems.length > 0
+                ? () => setCategoryFilter('all')
+                : undefined
+            }
+          />
+        )
       )}
       {!loading &&
         !error &&
@@ -671,62 +709,83 @@ export function MedicationsScreen({ navigation, route }) {
             </View>
           );
         })}
-      {!assessmentId && !knowledgeLoading && productHits.length > 0 && (
-        <>
-          <TechnicalLabel>Referensi Informasi Obat</TechnicalLabel>
-          {productHits.map((prod) => {
-            const reg = String(prod.registration_number || '').toUpperCase();
-            const categoryLabel = reg.startsWith('DBL')
-              ? 'Obat Bebas · Referensi BPOM'
-              : reg.startsWith('DTL')
-                ? 'Obat Bebas Terbatas · Referensi BPOM'
-                : reg.startsWith('DKL') || reg.startsWith('GKL')
-                  ? 'Obat Keras (Wajib Resep Dokter)'
-                  : 'Referensi Obat Internasional';
-            const activeIngredients = Array.isArray(prod.active_ingredients)
-              ? prod.active_ingredients.filter(Boolean).join(', ')
-              : prod.active_ingredients || '';
-            return (
-              <Pressable
-                key={prod.id}
-                accessibilityRole="button"
-                onPress={() =>
-                  navigation.navigate(ROUTES.MedicationDetail, {
-                    medication_id: prod.id,
-                    product_item: prod,
-                  })
-                }
-              >
-                <Card>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <MedicationCategoryMark registrationNumber={prod.registration_number} size={14} />
-                    <TechnicalLabel>{categoryLabel}</TechnicalLabel>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <DosageFormVisual
-                      dosageForm={prod.dosage_form}
-                      name={prod.product_name}
-                      size={48}
+      {!assessmentId && !knowledgeLoading && productHits.length > 0 && (() => {
+        const filteredProductHits = productHits.filter((prod) => {
+          if (categoryFilter === 'all') return true;
+          const reg = String(prod.registration_number || '').toUpperCase();
+          if (categoryFilter === 'obat_bebas') return reg.startsWith('DBL');
+          if (categoryFilter === 'obat_bebas_terbatas') return reg.startsWith('DTL');
+          return true;
+        });
+        if (!filteredProductHits.length) return null;
+        return (
+          <>
+            <TechnicalLabel>Referensi Informasi Obat</TechnicalLabel>
+            {filteredProductHits.map((prod) => {
+              const reg = String(prod.registration_number || '').toUpperCase();
+              const categoryLabel = reg.startsWith('DBL')
+                ? 'Obat Bebas · Referensi BPOM'
+                : reg.startsWith('DTL')
+                  ? 'Obat Bebas Terbatas · Referensi BPOM'
+                  : reg.startsWith('DKL') || reg.startsWith('GKL')
+                    ? 'Obat Keras (Wajib Resep Dokter)'
+                    : 'Referensi Obat Internasional';
+              const activeIngredients = Array.isArray(prod.active_ingredients)
+                ? prod.active_ingredients.filter(Boolean).join(', ')
+                : prod.active_ingredients || '';
+              const matchedAllergies = findMatchedAllergies(
+                `${prod.product_name || ''} ${prod.generic_name || ''} ${activeIngredients}`,
+                userAllergies,
+              );
+              return (
+                <View key={prod.id} style={{ gap: 4 }}>
+                  {matchedAllergies.length > 0 && (
+                    <SafetyNotice
+                      level="urgent"
+                      message={`Peringatan Alergi: Produk ini terkait dengan alergi "${matchedAllergies.join(', ')}" pada profil Anda. Konsultasikan ke dokter/apoteker sebelum menggunakan.`}
                     />
-                    <Text style={[styles.cardTitle, { flex: 1, marginTop: 0 }]}>{prod.product_name}</Text>
-                  </View>
-                  <InfoList
-                    items={[
-                      prod.generic_name ? { label: 'Nama Generik', value: prod.generic_name } : null,
-                      activeIngredients ? { label: 'Zat Aktif', value: activeIngredients } : null,
-                      prod.registration_number
-                        ? { label: 'Nomor Izin Edar', value: prod.registration_number }
-                        : null,
-                      prod.product_code ? { label: 'Barcode', value: prod.product_code } : null,
-                    ]}
-                  />
-                  <Text style={styles.link}>Lihat kegunaan, peringatan & detail ›</Text>
-                </Card>
-              </Pressable>
-            );
-          })}
-        </>
-      )}
+                  )}
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() =>
+                      navigation.navigate(ROUTES.MedicationDetail, {
+                        medication_id: prod.id,
+                        product_item: prod,
+                      })
+                    }
+                  >
+                    <Card>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <MedicationCategoryMark registrationNumber={prod.registration_number} size={14} />
+                        <TechnicalLabel>{categoryLabel}</TechnicalLabel>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                        <DosageFormVisual
+                          dosageForm={prod.dosage_form}
+                          name={prod.product_name}
+                          size={48}
+                        />
+                        <Text style={[styles.cardTitle, { flex: 1, marginTop: 0 }]}>{prod.product_name}</Text>
+                      </View>
+                      <InfoList
+                        items={[
+                          prod.generic_name ? { label: 'Nama Generik', value: prod.generic_name } : null,
+                          activeIngredients ? { label: 'Zat Aktif', value: activeIngredients } : null,
+                          prod.registration_number
+                            ? { label: 'Nomor Izin Edar', value: prod.registration_number }
+                            : null,
+                          prod.product_code ? { label: 'Barcode', value: prod.product_code } : null,
+                        ]}
+                      />
+                      <Text style={styles.link}>Lihat kegunaan, peringatan & detail ›</Text>
+                    </Card>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </>
+        );
+      })()}
     </Page>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, ScrollView, Text, View } from 'react-native';
+import { Animated, Easing, Platform, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ROUTES } from '../navigation/routeNames';
 import { tokens } from '../theme/tokens';
@@ -8,12 +8,14 @@ import { PrimaryButton } from '../components/UI';
 import { BrandSignalMark } from '../components/SplashIntro';
 
 export function WelcomeScreen({ navigation }) {
-  const heroFade = useRef(new Animated.Value(0)).current;
-  const heroSlide = useRef(new Animated.Value(16)).current;
-  const ctaFade = useRef(new Animated.Value(0)).current;
-  const ctaSlide = useRef(new Animated.Value(20)).current;
+  const isWeb = Platform.OS === 'web';
+  const heroFade = useRef(new Animated.Value(isWeb ? 1 : 0)).current;
+  const heroSlide = useRef(new Animated.Value(isWeb ? 0 : 16)).current;
+  const ctaFade = useRef(new Animated.Value(isWeb ? 1 : 0)).current;
+  const ctaSlide = useRef(new Animated.Value(isWeb ? 0 : 20)).current;
 
   useEffect(() => {
+    if (isWeb) return;
     Animated.stagger(140, [
       Animated.parallel([
         Animated.timing(heroFade, {
@@ -44,7 +46,7 @@ export function WelcomeScreen({ navigation }) {
         }),
       ]),
     ]).start();
-  }, []);
+  }, [isWeb]);
 
   return (
     <SafeAreaView

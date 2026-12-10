@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import { tokens } from '../theme/tokens';
 import {
   Card,
-  PrimaryButton,
+  SecondaryButton,
   StatusBadge,
   uiStyles as styles,
 } from '../components/UI';
@@ -15,9 +15,15 @@ export function ServiceStatusScreen({ navigation, route }) {
   const [aiStatus, setAiStatus] = useState('checking');
   const [moveStatus, setMoveStatus] = useState('checking');
   const [nourishStatus, setNourishStatus] = useState('checking');
+  const [medsStatus, setMedsStatus] = useState('checking');
 
-  useEffect(() => {
+  const checkAll = useCallback(() => {
     let alive = true;
+    setAiStatus('checking');
+    setMoveStatus('checking');
+    setNourishStatus('checking');
+    setMedsStatus('checking');
+
     ApiService.system
       ?.capabilities?.()
       ?.then((res) => {
@@ -38,13 +44,23 @@ export function ServiceStatusScreen({ navigation, route }) {
               if (alive) setNourishStatus('available');
             })
             ?.catch((err) => {
-              if (alive) setNourishStatus(err?.status === 401 ? 'available' : 'unavailable');
+              if (alive) setNourishStatus(err?.status === 401 ? 'needs_login' : 'unavailable');
             });
         }
       })
       ?.catch(() => {
-        if (alive) {
-          setAiStatus('unavailable');
+        if (!alive) return;
+        setAiStatus('unavailable');
+        if (ApiService.nourish?.isConfigured?.() && ApiService.nourish?.linkStatus) {
+          ApiService.nourish
+            .linkStatus()
+            .then(() => {
+              if (alive) setNourishStatus('available');
+            })
+            .catch((err) => {
+              if (alive) setNourishStatus(err?.status === 401 ? 'needs_login' : 'unavailable');
+            });
+        } else {
           setNourishStatus('unavailable');
         }
       });
@@ -55,44 +71,79 @@ export function ServiceStatusScreen({ navigation, route }) {
         if (alive) setMoveStatus('available');
       })
       ?.catch(() => {
-        if (alive) setMoveStatus('unavailable');
+        if (ApiService.integration?.fitnessGyms) {
+          ApiService.integration
+            .fitnessGyms()
+            .then((res) => {
+              if (alive) {
+                setMoveStatus(res?.provider_status === 'available' ? 'available' : 'unavailable');
+              }
+            })
+            .catch(() => {
+              if (alive) setMoveStatus('unavailable');
+            });
+        } else if (alive) {
+          setMoveStatus('unavailable');
+        }
       });
+
+    if (ApiService.medications?.search) {
+      ApiService.medications
+        .search({ limit: 1 })
+        .then(() => {
+          if (alive) setMedsStatus('available');
+        })
+        .catch(() => {
+          if (alive) setMedsStatus('unavailable');
+        });
+    } else {
+      setMedsStatus('available');
+    }
 
     return () => {
       alive = false;
     };
   }, []);
 
+  useEffect(() => checkAll(), [checkAll]);
+
   const rows = [
     {
       key: 'ai',
       name: 'Analisis AI',
-      ok: aiStatus === 'available',
-      checking: aiStatus === 'checking',
+      status: aiStatus,
+      targetRoute: ROUTES.SymptomAssessment,
       description: 'Cek Gejala tetap bisa dicatat walaupun analisis AI sedang tidak tersedia.',
     },
     {
       key: 'nourish',
       name: 'AmbatuNourish',
-      ok: nourishStatus === 'available',
-      checking: nourishStatus === 'checking',
-      description: 'Integrasi target kalori dan catatan konsumsi makanan harian.',
+      status: nourishStatus,
+      targetRoute: ROUTES.Nutrition,
+      description: 'Integrasi target kalori, katalog produk pangan, dan catatan konsumsi harian.',
     },
     {
       key: 'move',
       name: 'AmbatuMove',
-      ok: moveStatus === 'available',
-      checking: moveStatus === 'checking',
-      description: 'Direktori lokasi gym, jam operasional, dan fasilitas olahraga.',
+      status: moveStatus,
+      targetRoute: ROUTES.Gyms,
+      description: 'Direktori lokasi gym, jam operasional, peralatan, dan fasilitas olahraga.',
     },
     {
       key: 'meds',
       name: 'Informasi Obat',
-      ok: true,
-      checking: false,
-      description: 'Akses katalog obat edukatif mengikuti verifikasi katalog dan batas keselamatan.',
+      status: medsStatus,
+      targetRoute: ROUTES.Medications,
+      description: 'Akses katalog obat edukatif mengikuti verifikasi BPOM dan batas keselamatan.',
     },
   ];
+
+  const badgeFor = (status) => {
+    if (status === 'checking') return { label: 'Memeriksa...', variant: 'info' };
+    if (status === 'available') return { label: 'Tersedia', variant: 'success' };
+    if (status === 'needs_login') return { label: 'Perlu Tautan Akun', variant: 'review' };
+    return { label: 'Tidak terhubung', variant: 'danger' };
+  };
 
   return (
     <Page
@@ -100,33 +151,37 @@ export function ServiceStatusScreen({ navigation, route }) {
       route={route || { name: ROUTES.ServiceStatus }}
       title="Status Layanan"
     >
-      {rows.map((row) => (
-        <Card key={row.key} compact style={{ gap: 6 }}>
-          <View
-            style={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 8,
-            }}
+      {rows.map((row) => {
+        const badge = badgeFor(row.status);
+        return (
+          <Pressable
+            key={row.key}
+            accessibilityRole="button"
+            onPress={() => navigation.navigate(row.targetRoute)}
           >
-            <Text style={[styles.cardTitle, { marginTop: 0, flexShrink: 1 }]}>{row.name}</Text>
-            <StatusBadge
-              label={row.checking ? 'Memeriksa...' : row.ok ? 'Tersedia' : 'Tidak terhubung'}
-              variant={row.checking ? 'info' : row.ok ? 'success' : 'danger'}
-            />
-          </View>
-          <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.textMuted }]}>
-            {row.description}
-          </Text>
-        </Card>
-      ))}
+            <Card compact style={{ gap: 6 }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <Text style={[styles.cardTitle, { marginTop: 0, flexShrink: 1 }]}>{row.name}</Text>
+                <StatusBadge label={badge.label} variant={badge.variant} />
+              </View>
+              <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.textMuted }]}>
+                {row.description}
+              </Text>
+              <Text style={[styles.link, { marginTop: 0 }]}>Buka fitur ›</Text>
+            </Card>
+          </Pressable>
+        );
+      })}
 
-      <PrimaryButton
-        title="Kembali ke Beranda"
-        onPress={() => navigation.navigate(ROUTES.MainTabs, { screen: ROUTES.Home })}
-      />
+      <SecondaryButton title="Periksa Ulang Status Layanan" onPress={checkAll} />
     </Page>
   );
 }

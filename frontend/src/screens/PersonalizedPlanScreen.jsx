@@ -1,55 +1,52 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Image, Linking, Text, View, Pressable } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
-import { t } from '../theme/copy';
 import { tokens } from '../theme/tokens';
 import { fontFamilies } from '../theme/fonts';
-import { assets } from '../theme/assets';
 import {
   GymMapCard,
   getCurrentUserLocation,
-  haversineKm,
   openGymInMaps,
 } from '../components/GymMapCard';
 import {
   AccordionSection,
   Card,
   DarkHeroCard,
+  GymEditorialVisual,
   NutritionCategoryVisual,
   PrimaryButton,
+  ProviderAttribution,
   SafetyNotice,
   SecondaryButton,
-  SimpleTable,
   StatusBadge,
   SuccessNotice,
-  TechnicalLabel,
   TextField,
   cleanWebCitations,
   extractImageUrl,
   uiStyles as styles,
 } from '../components/UI';
-import { useAuth } from '../state/AuthContext';
+import { buildPlanGymProfile, rankGymsForCase } from '../services/planGymMatcher';
 import {
   GOAL_LABEL_ID,
-  PREF_LABEL_ID,
-  PLAN_STATUS_LABEL_ID,
-  BPOM_SCAN_PRESETS,
   cleanGuidanceDescription,
   toHumanPrefList,
   records,
   getError,
   findMatchedAllergies,
   useRemote,
-  guidanceReadiness,
   DataState,
   Page,
 } from './screenHelpers';
 
 export function PersonalizedPlanScreen({ navigation, route }) {
+  const initialComplaintParam = route?.params?.initialComplaint || '';
+  const initialTabParam = route?.params?.initialTab || 'schedule';
+  const assessmentSummaryParam = route?.params?.assessmentSummary || '';
+
   const planList = useRemote(() => ApiService.plans.list(), [], navigation);
   const [selectedPlan, setSelectedPlan] = useState(null);
-  const [complaint, setComplaint] = useState('');
+  const [complaint, setComplaint] = useState(initialComplaintParam);
   const [city, setCity] = useState('');
   const [userLocation, setUserLocation] = useState(null);
   const [locBusy, setLocBusy] = useState(false);
@@ -57,10 +54,140 @@ export function PersonalizedPlanScreen({ navigation, route }) {
   const [revReason, setRevReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [activeTab, setActiveTab] = useState(initialTabParam);
+
+  const [userAllergies, setUserAllergies] = useState([]);
+  const [profileCity, setProfileCity] = useState('');
+  const [liveGyms, setLiveGyms] = useState([]);
+  const [gymsLoading, setGymsLoading] = useState(false);
+  const [gymsError, setGymsError] = useState('');
+  const [selectedGymId, setSelectedGymId] = useState(null);
+
+  useEffect(() => {
+    if (route?.params?.initialComplaint) {
+      setComplaint(route.params.initialComplaint);
+    }
+    if (route?.params?.initialTab) {
+      setActiveTab(route.params.initialTab);
+    }
+  }, [route?.params?.initialComplaint, route?.params?.initialTab]);
+
+  useEffect(() => {
+    let alive = true;
+    ApiService.profile
+      ?.get?.()
+      ?.then((prof) => {
+        if (!alive || !prof) return;
+        if (Array.isArray(prof.allergies)) setUserAllergies(prof.allergies);
+        if (typeof prof.city === 'string' && prof.city.trim()) setProfileCity(prof.city.trim());
+      })
+      ?.catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const plans = records(planList.data);
   const current = selectedPlan || plans[0] || null;
   const topUrgent = current?.safety_level === 'urgent';
+  const effectiveCity = city.trim() || profileCity || '';
+
+  const gymProfile = useMemo(
+    () => (current ? buildPlanGymProfile(current, complaint) : null),
+    [current, complaint],
+  );
+
+  // Enrich gym recommendations from AmbatuMove (with fallback to Integration API)
+  useEffect(() => {
+    if (!current || !gymProfile || gymProfile.safetyMode === 'blocked') {
+      setLiveGyms([]);
+      setGymsError('');
+      setGymsLoading(false);
+      return;
+    }
+
+    let alive = true;
+    const fetchPartnerGyms = async () => {
+      const planGyms = Array.isArray(current.activity?.gyms) ? current.activity.gyms : [];
+      if (!ApiService.move?.gyms && !ApiService.integration?.fitnessGyms) {
+        setLiveGyms([]);
+        return;
+      }
+      setGymsLoading(true);
+      setGymsError('');
+      try {
+        let fetched = [];
+        if (ApiService.move?.gyms) {
+          try {
+            const res = await ApiService.move.gyms({
+              q: effectiveCity || undefined,
+              latitude: userLocation?.latitude,
+              longitude: userLocation?.longitude,
+              radius_km: userLocation ? 15 : undefined,
+              limit: 8,
+            });
+            fetched = Array.isArray(res?.data) ? res.data : [];
+            // If city filter yielded 0, retry broadly so user still sees partner gyms
+            if (fetched.length === 0 && effectiveCity) {
+              const broadRes = await ApiService.move.gyms({ limit: 8 });
+              fetched = Array.isArray(broadRes?.data) ? broadRes.data : [];
+            }
+          } catch {
+            if (ApiService.integration?.fitnessGyms) {
+              const fallbackRes = await ApiService.integration.fitnessGyms(
+                effectiveCity || undefined,
+                userLocation
+                  ? {
+                      latitude: userLocation.latitude,
+                      longitude: userLocation.longitude,
+                      radius_km: 15,
+                    }
+                  : {},
+              );
+              fetched = Array.isArray(fallbackRes?.items) ? fallbackRes.items : [];
+            } else {
+              throw new Error('Layanan direktori gym AmbatuMove sedang tidak dapat dijangkau.');
+            }
+          }
+        } else if (ApiService.integration?.fitnessGyms) {
+          const fallbackRes = await ApiService.integration.fitnessGyms(
+            effectiveCity || undefined,
+            userLocation
+              ? {
+                  latitude: userLocation.latitude,
+                  longitude: userLocation.longitude,
+                  radius_km: 15,
+                }
+              : {},
+          );
+          fetched = Array.isArray(fallbackRes?.items) ? fallbackRes.items : [];
+        }
+        if (alive) setLiveGyms(fetched);
+      } catch (e) {
+        if (alive) {
+          setLiveGyms([]);
+          if (planGyms.length === 0) {
+            setGymsError(getError(e));
+          }
+        }
+      } finally {
+        if (alive) setGymsLoading(false);
+      }
+    };
+
+    fetchPartnerGyms();
+    return () => {
+      alive = false;
+    };
+  }, [current?.id, current?.version, gymProfile?.safetyMode, effectiveCity, userLocation?.latitude, userLocation?.longitude]);
+
+  const rankedGyms = useMemo(() => {
+    if (!current || !gymProfile || gymProfile.safetyMode === 'blocked') return [];
+    const fromPlan = Array.isArray(current.activity?.gyms) ? current.activity.gyms : [];
+    const combined = [...fromPlan, ...liveGyms];
+    return rankGymsForCase(combined, gymProfile, userLocation);
+  }, [current, gymProfile, liveGyms, userLocation]);
 
   const detectPlanLocation = async () => {
     setLocBusy(true);
@@ -151,9 +278,6 @@ export function PersonalizedPlanScreen({ navigation, route }) {
     }
   };
 
-  const [notice, setNotice] = useState('');
-  const [activeTab, setActiveTab] = useState('schedule');
-
   return (
     <Page
       navigation={navigation}
@@ -161,6 +285,19 @@ export function PersonalizedPlanScreen({ navigation, route }) {
       title="Rencana Personal"
     >
       <SuccessNotice message={notice} onDismiss={() => setNotice('')} />
+      {assessmentSummaryParam ? (
+        <Card compact tone="accent" style={{ gap: 6 }}>
+          <Text style={[styles.cardTitle, { marginTop: 0 }]}>
+            Konteks dari Cek Gejala Terakhir
+          </Text>
+          <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
+            {assessmentSummaryParam}
+          </Text>
+          <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+            Keluhan sudah diisikan di formulir di bawah agar jadwal, gizi, dan saran gym menyesuaikan kondisi Anda.
+          </Text>
+        </Card>
+      ) : null}
       {topUrgent && (
         <SafetyNotice
           level="urgent"
@@ -183,22 +320,22 @@ export function PersonalizedPlanScreen({ navigation, route }) {
         </Text>
       ) : null}
       <AccordionSection
-        key={current ? 'draft-collapsed' : 'draft-open'}
+        key={current && !initialComplaintParam ? 'draft-collapsed' : 'draft-open'}
         title="Buat Draft Rencana Baru"
         summary="Sesuaikan dengan keluhan atau lokasi Anda"
-        defaultOpen={!current}
+        defaultOpen={!current || Boolean(initialComplaintParam)}
       >
         <TextField
-          label="Keluhan saat ini (opsional)"
+          label="Keluhan atau masalah saat ini (opsional)"
           value={complaint}
           onChangeText={setComplaint}
-          placeholder="Contoh: nyeri lutut atau maag"
+          placeholder="Contoh: nyeri lutut, skoliosis, atau maag"
         />
         <TextField
           label="Kota domisili (opsional)"
           value={city}
           onChangeText={setCity}
-          placeholder="Contoh: Bandung"
+          placeholder={profileCity ? `Contoh: ${profileCity}` : 'Contoh: Bandung'}
         />
         <SecondaryButton
           title={locBusy ? 'Mendeteksi lokasi GPS...' : 'Gunakan Lokasi Saya (GPS)'}
@@ -213,7 +350,6 @@ export function PersonalizedPlanScreen({ navigation, route }) {
         const goalLabel = GOAL_LABEL_ID[current.personalization_basis?.health_goal] || current.goal_summary;
         const dietLabel = toHumanPrefList(current.personalization_basis?.dietary_preferences);
         const actLabel = toHumanPrefList(current.personalization_basis?.activity_preferences);
-        const statusLabel = PLAN_STATUS_LABEL_ID[current.status] || current.status;
         const customSchedule = Array.isArray(current.personalization_basis?.daily_schedule)
           ? current.personalization_basis.daily_schedule
           : null;
@@ -224,6 +360,11 @@ export function PersonalizedPlanScreen({ navigation, route }) {
         )
           ? current.personalization_basis.supplement_and_otc_suggestions
           : [];
+        const planFoods = Array.isArray(current.nutrition?.foods)
+          ? current.nutrition.foods
+          : Array.isArray(current.nutrition?.items)
+            ? current.nutrition.items
+            : [];
         const scheduleRows = customSchedule
           ? customSchedule
               .filter((row) => Array.isArray(row) && row.length >= 2)
@@ -345,11 +486,13 @@ export function PersonalizedPlanScreen({ navigation, route }) {
             </DarkHeroCard>
 
             {recoveryFocus ? (
-              <Card compact style={{ borderLeftWidth: 4, borderLeftColor: tokens.color.warning, backgroundColor: tokens.color.warningBackground }}>
+              <Card compact tone="warning" style={{ gap: 4 }}>
                 <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 15, color: tokens.color.text }}>
                   {recoveryTitle || 'Fokus Pemulihan Khusus'}
                 </Text>
-                <Text style={[styles.bodySmall, { marginTop: 0 }]}>{recoveryFocus}</Text>
+                <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
+                  {recoveryFocus}
+                </Text>
               </Card>
             ) : null}
 
@@ -363,50 +506,98 @@ export function PersonalizedPlanScreen({ navigation, route }) {
               </Card>
             ) : null}
 
-            {/* Segmented Tabs: Jadwal | Gizi & Kebiasaan | Referensi */}
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            {/* Segmented Tabs (2x2 Grid): Jadwal | Gizi & Kebiasaan | Aktivitas & Gym | Referensi */}
+            <View style={{ gap: 8 }}>
               {[
-                { key: 'schedule', label: 'Jadwal' },
-                { key: 'nutrition', label: 'Gizi & Kebiasaan' },
-                { key: 'refs', label: 'Referensi' },
-              ].map((tabItem) => (
-                <SecondaryButton
-                  key={tabItem.key}
-                  selected={activeTab === tabItem.key}
-                  title={tabItem.label}
-                  onPress={() => setActiveTab(tabItem.key)}
-                  style={{ flex: 1, minHeight: 44, paddingHorizontal: 8 }}
-                />
+                [
+                  { key: 'schedule', label: 'Jadwal' },
+                  { key: 'nutrition', label: 'Gizi & Kebiasaan' },
+                ],
+                [
+                  { key: 'gym', label: 'Aktivitas & Gym' },
+                  { key: 'refs', label: 'Referensi' },
+                ],
+              ].map((pair, rowIdx) => (
+                <View key={`tab-row-${rowIdx}`} style={{ flexDirection: 'row', gap: 8 }}>
+                  {pair.map((tabItem) => (
+                    <SecondaryButton
+                      key={tabItem.key}
+                      selected={activeTab === tabItem.key}
+                      title={tabItem.label}
+                      onPress={() => setActiveTab(tabItem.key)}
+                      style={{ flex: 1, width: undefined, minHeight: 44, paddingHorizontal: 8 }}
+                    />
+                  ))}
+                </View>
               ))}
             </View>
 
             {activeTab === 'schedule' && (
-              <Card>
-                <Text style={styles.cardTitle}>
-                  {recoveryTitle ? `Jadwal Pemulihan: ${recoveryTitle}` : 'Jadwal Harian'}
-                </Text>
-                <View style={{ gap: 10 }}>
-                  {scheduleRows.map((row, idx) => (
-                    <View
-                      key={idx}
-                      style={{
-                        borderWidth: 1,
-                        borderColor: tokens.color.border,
-                        borderRadius: tokens.radius.sm,
-                        padding: 12,
-                        gap: 4,
-                        backgroundColor: tokens.color.background,
-                      }}
-                    >
-                      <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 15, color: tokens.color.accent }}>
-                        {row[0]}
+              <>
+                <Card>
+                  <Text style={styles.cardTitle}>
+                    {recoveryTitle ? `Jadwal Pemulihan: ${recoveryTitle}` : 'Jadwal Harian'}
+                  </Text>
+                  <View style={{ gap: 10 }}>
+                    {scheduleRows.map((row, idx) => (
+                      <View
+                        key={idx}
+                        style={{
+                          borderWidth: 1,
+                          borderColor: tokens.color.border,
+                          borderRadius: tokens.radius.sm,
+                          padding: 12,
+                          gap: 4,
+                          backgroundColor: tokens.color.background,
+                        }}
+                      >
+                        <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 15, color: tokens.color.accent }}>
+                          {row[0]}
+                        </Text>
+                        <Text style={styles.body}>{row[1]}</Text>
+                        {row[2] ? <Text style={styles.bodySmall}>{row[2]}</Text> : null}
+                      </View>
+                    ))}
+                  </View>
+                </Card>
+
+                {gymProfile ? (
+                  <Card compact tone={gymProfile.safetyMode === 'blocked' ? 'danger' : gymProfile.safetyMode === 'caution' ? 'warning' : 'accent'} style={{ gap: 8 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <Text style={[styles.cardTitle, { marginTop: 0, flex: 1 }]}>
+                        {gymProfile.safetyMode === 'blocked'
+                          ? 'Aktivitas Gym Ditunda'
+                          : gymProfile.caseTitle}
                       </Text>
-                      <Text style={styles.body}>{row[1]}</Text>
-                      {row[2] ? <Text style={styles.bodySmall}>{row[2]}</Text> : null}
+                      <StatusBadge
+                        label={
+                          gymProfile.safetyMode === 'blocked'
+                            ? 'Ditunda'
+                            : gymProfile.safetyMode === 'caution'
+                              ? 'Perlu Pengawasan'
+                              : `${rankedGyms.length} Gym`
+                        }
+                        variant={
+                          gymProfile.safetyMode === 'blocked'
+                            ? 'urgent'
+                            : gymProfile.safetyMode === 'caution'
+                              ? 'review'
+                              : 'active'
+                        }
+                      />
                     </View>
-                  ))}
-                </View>
-              </Card>
+                    <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
+                      {gymProfile.safetyMode === 'blocked'
+                        ? 'Karena ada indikasi darurat, tunda seluruh aktivitas gym dan segera konsultasikan kondisi Anda ke dokter.'
+                        : gymProfile.caseSummary}
+                    </Text>
+                    <SecondaryButton
+                      title="Lihat Panduan & Rekomendasi Gym"
+                      onPress={() => setActiveTab('gym')}
+                    />
+                  </Card>
+                ) : null}
+              </>
             )}
 
             {activeTab === 'nutrition' && (
@@ -449,6 +640,60 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                       • {n}
                     </Text>
                   ))}
+                  {planFoods.length > 0 ? (
+                    <View style={{ gap: 8, marginTop: 4 }}>
+                      <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 15, color: tokens.color.text }}>
+                        Saran Produk & Makanan Mitra
+                      </Text>
+                      {planFoods.slice(0, 4).map((food, idx) => {
+                        const foodName = food?.name || 'Produk Gizi';
+                        const matchedAllergies = findMatchedAllergies(foodName, userAllergies);
+                        const kcal = food?.calories_kcal ?? food?.caloriesKcal;
+                        const prot = food?.protein_g ?? food?.proteinG;
+                        return (
+                          <View
+                            key={food?.id || `pf-${idx}`}
+                            style={{
+                              borderWidth: 1,
+                              borderColor: matchedAllergies.length ? tokens.color.danger : tokens.color.border,
+                              borderRadius: tokens.radius.sm,
+                              backgroundColor: tokens.color.background,
+                              padding: 10,
+                              gap: 6,
+                            }}
+                          >
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                              <NutritionCategoryVisual
+                                name={foodName}
+                                category={food?.category || ''}
+                                imageUrl={extractImageUrl(food)}
+                                size={42}
+                              />
+                              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                                <Text style={[styles.body, { marginTop: 0, fontFamily: fontFamilies.bodySemiBold }]}>
+                                  {foodName}
+                                </Text>
+                                <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                                  {[
+                                    kcal != null ? `${kcal} kkal` : null,
+                                    prot != null ? `Protein ${prot} g` : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ') || 'Info gizi per 100 g'}
+                                </Text>
+                              </View>
+                            </View>
+                            {matchedAllergies.length > 0 ? (
+                              <Text style={[styles.error, { marginTop: 0 }]}>
+                                Peringatan alergi profil: mengandung {matchedAllergies.join(', ')}.
+                              </Text>
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                      <ProviderAttribution>Sumber: AmbatuNourish</ProviderAttribution>
+                    </View>
+                  ) : null}
                   <PrimaryButton
                     title="Buka Info & Target Gizi"
                     onPress={() => navigation.navigate(ROUTES.Nutrition)}
@@ -481,78 +726,281 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                     </View>
                   </Card>
                 )}
+              </>
+            )}
 
-                {!topUrgent && !current.activity?.restricted_by_safety && (
-                  <Card style={{ gap: 12 }}>
-                    <View style={{ gap: 2 }}>
-                      <TechnicalLabel>AKTIVITAS & MITRA GYM</TechnicalLabel>
-                      <Text style={[styles.cardTitle, { marginTop: 0 }]}>Aktivitas & Gym</Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                      <View
-                        style={{
-                          flexGrow: 1,
-                          minWidth: '45%',
-                          backgroundColor: tokens.color.background,
-                          borderRadius: tokens.radius.sm,
-                          padding: 10,
-                          gap: 2,
-                        }}
-                      >
-                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>
-                          Preferensi aktivitas
-                        </Text>
-                        <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 15 }]}>
-                          {actLabel}
-                        </Text>
-                      </View>
-                      <View
-                        style={{
-                          flexGrow: 1,
-                          minWidth: '45%',
-                          backgroundColor: tokens.color.background,
-                          borderRadius: tokens.radius.sm,
-                          padding: 10,
-                          gap: 2,
-                        }}
-                      >
-                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>
-                          Fokus tujuan
-                        </Text>
-                        <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 15 }]}>
-                          {goalLabel}
-                        </Text>
-                      </View>
-                    </View>
-                    {(current.activity?.guidance_notes || []).length > 0 ? (
-                      <View style={{ gap: 8 }}>
-                        {(current.activity?.guidance_notes || []).map((n, i) => (
-                          <View
-                            key={`a${i}`}
-                            style={{
-                              backgroundColor: tokens.color.background,
-                              borderLeftWidth: 3,
-                              borderLeftColor: tokens.color.accent,
-                              borderRadius: tokens.radius.sm,
-                              paddingVertical: 8,
-                              paddingHorizontal: 10,
-                            }}
-                          >
-                            <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
-                              {n}
-                            </Text>
-                          </View>
-                        ))}
-                      </View>
-                    ) : null}
-                    {(current.activity?.gyms || []).length > 0 ? (
-                      <GymMapCard gyms={current.activity.gyms} userLocation={userLocation} />
-                    ) : null}
+            {activeTab === 'gym' && gymProfile && (
+              <>
+                {gymProfile.safetyMode === 'blocked' ? (
+                  <Card tone="danger" style={{ gap: 12 }}>
+                    <Text style={[styles.cardTitle, { marginTop: 0 }]}>
+                      Aktivitas Gym Ditunda Sementara
+                    </Text>
+                    <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
+                      Rencana Anda memiliki status darurat. Jangan melakukan latihan di gym sebelum mendapatkan evaluasi medis dari dokter.
+                    </Text>
                     <PrimaryButton
-                      title="Cari Gym untuk Rencana Ini"
-                      onPress={() => navigation.navigate(ROUTES.Gyms)}
+                      title="Konsultasi Dokter Sekarang"
+                      onPress={() => navigation.navigate(ROUTES.Professionals, { specialty: 'doctor' })}
                     />
                   </Card>
+                ) : (
+                  <>
+                    {gymProfile.safetyMode === 'caution' ? (
+                      <SafetyNotice
+                        level="review_recommended"
+                        title="Penyesuaian Gym untuk Kondisi Anda"
+                        message={`Latihan beban berat dan benturan tinggi ditunda sementara untuk kasus "${gymProfile.caseSubject}". Gunakan daftar fasilitas ramah pemulihan di bawah sebagai referensi dan konsultasikan ke dokter sebelum memulai sesi.`}
+                      />
+                    ) : null}
+
+                    <Card style={{ gap: 12 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <Text style={[styles.cardTitle, { marginTop: 0, flex: 1 }]}>
+                          {gymProfile.caseTitle}
+                        </Text>
+                        <StatusBadge
+                          label={gymProfile.hasSpecificCase ? 'Sesuai Kasus' : 'Sesuai Tujuan'}
+                          variant={gymProfile.safetyMode === 'caution' ? 'review' : 'active'}
+                        />
+                      </View>
+                      <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
+                        {gymProfile.caseSummary}
+                      </Text>
+
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        <View
+                          style={{
+                            flexGrow: 1,
+                            minWidth: '45%',
+                            backgroundColor: tokens.color.background,
+                            borderRadius: tokens.radius.sm,
+                            padding: 10,
+                            gap: 2,
+                          }}
+                        >
+                          <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>
+                            Preferensi aktivitas
+                          </Text>
+                          <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 15 }]}>
+                            {actLabel}
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            flexGrow: 1,
+                            minWidth: '45%',
+                            backgroundColor: tokens.color.background,
+                            borderRadius: tokens.radius.sm,
+                            padding: 10,
+                            gap: 2,
+                          }}
+                        >
+                          <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>
+                            {gymProfile.hasSpecificCase ? 'Kasus / keluhan' : 'Fokus tujuan'}
+                          </Text>
+                          <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 15 }]}>
+                            {gymProfile.hasSpecificCase ? gymProfile.caseSubject : goalLabel}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={{ gap: 6 }}>
+                        <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 14, color: tokens.color.text }}>
+                          Fasilitas & latihan yang dianjurkan
+                        </Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                          {gymProfile.recommendedFacilities.map((fac) => (
+                            <StatusBadge key={fac} label={fac} variant="info" />
+                          ))}
+                        </View>
+                      </View>
+
+                      {gymProfile.avoidActivities.length > 0 ? (
+                        <View
+                          style={{
+                            backgroundColor: tokens.color.warningBackground,
+                            borderWidth: 1,
+                            borderColor: tokens.color.warning,
+                            borderRadius: tokens.radius.sm,
+                            padding: 10,
+                            gap: 4,
+                          }}
+                        >
+                          <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 14, color: tokens.color.text }}>
+                            Hindari untuk kondisi ini
+                          </Text>
+                          {gymProfile.avoidActivities.map((item, idx) => (
+                            <Text key={`av-${idx}`} style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
+                              • {item}
+                            </Text>
+                          ))}
+                        </View>
+                      ) : null}
+
+                      {(current.activity?.guidance_notes || []).length > 0 ? (
+                        <View style={{ gap: 6 }}>
+                          {(current.activity?.guidance_notes || []).map((n, i) => (
+                            <Text key={`a${i}`} style={[styles.bodySmall, { marginTop: 0 }]}>
+                              • {n}
+                            </Text>
+                          ))}
+                        </View>
+                      ) : null}
+
+                      {gymProfile.safetyMode === 'caution' ? (
+                        <SecondaryButton
+                          title="Konsultasi Dokter Sebelum Latihan"
+                          onPress={() => navigation.navigate(ROUTES.Professionals, { specialty: 'doctor' })}
+                        />
+                      ) : null}
+                    </Card>
+
+                    <Card style={{ gap: 12 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <Text style={[styles.cardTitle, { marginTop: 0, flex: 1 }]}>
+                          Rekomendasi Gym Mitra
+                        </Text>
+                        {effectiveCity ? <StatusBadge label={effectiveCity} variant="info" /> : null}
+                      </View>
+
+                      {gymsLoading && rankedGyms.length === 0 ? (
+                        <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                          Mencari gym mitra AmbatuMove yang paling sesuai dengan kasus Anda...
+                        </Text>
+                      ) : null}
+
+                      {gymsError && rankedGyms.length === 0 ? (
+                        <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.warning }]}>
+                          {gymsError} Anda tetap dapat mengikuti panduan latihan aman di atas atau membuka Direktori Gym nanti.
+                        </Text>
+                      ) : null}
+
+                      {rankedGyms.length > 0 ? (
+                        <>
+                          <GymMapCard
+                            gyms={rankedGyms.map((g) => ({
+                              ...g,
+                              address: g.addressText,
+                            }))}
+                            selectedId={selectedGymId}
+                            userLocation={userLocation}
+                            onSelect={(id) => setSelectedGymId(id)}
+                          />
+                          <View style={{ gap: 10 }}>
+                            {rankedGyms.slice(0, 5).map((g) => {
+                              const isPicked = selectedGymId === g.id;
+                              return (
+                                <View
+                                  key={g.id}
+                                  style={{
+                                    borderWidth: isPicked ? 2 : 1,
+                                    borderColor: isPicked ? tokens.color.accent : tokens.color.border,
+                                    borderRadius: tokens.radius.sm,
+                                    backgroundColor: tokens.color.background,
+                                    padding: 12,
+                                    gap: 8,
+                                  }}
+                                >
+                                  <Pressable
+                                    accessibilityRole="button"
+                                    onPress={() =>
+                                      navigation.navigate(ROUTES.GymDetail, {
+                                        gym_id: g.id,
+                                        gym: g,
+                                        recommendedFocus: gymProfile.workoutFocus,
+                                        planCaseTitle: gymProfile.caseTitle,
+                                      })
+                                    }
+                                    style={{ gap: 6 }}
+                                  >
+                                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+                                      <GymEditorialVisual
+                                        imageUrl={extractImageUrl(g)}
+                                        variant="thumb"
+                                        width={48}
+                                        height={48}
+                                      />
+                                      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                                        <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 15 }]}>
+                                          {g.name}
+                                        </Text>
+                                        <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                                          {g.addressText}
+                                        </Text>
+                                        {g.distanceKm != null ? (
+                                          <Text
+                                            style={{
+                                              fontFamily: fontFamilies.bodySemiBold,
+                                              fontSize: 13,
+                                              color: tokens.color.accent,
+                                            }}
+                                          >
+                                            {g.distanceKm} km dari lokasi Anda
+                                          </Text>
+                                        ) : null}
+                                      </View>
+                                    </View>
+                                    <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
+                                      {g.matchReason}
+                                    </Text>
+                                    {g.matchedTags.length > 0 ? (
+                                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                                        {g.matchedTags.slice(0, 4).map((tag) => (
+                                          <StatusBadge key={`${g.id}-${tag}`} label={tag} variant="active" />
+                                        ))}
+                                      </View>
+                                    ) : null}
+                                  </Pressable>
+                                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                                    <SecondaryButton
+                                      title="Detail & Catat"
+                                      onPress={() =>
+                                        navigation.navigate(ROUTES.GymDetail, {
+                                          gym_id: g.id,
+                                          gym: g,
+                                          recommendedFocus: gymProfile.workoutFocus,
+                                          planCaseTitle: gymProfile.caseTitle,
+                                        })
+                                      }
+                                      style={{ flex: 1, minHeight: 40 }}
+                                    />
+                                    <SecondaryButton
+                                      title="Maps"
+                                      onPress={() =>
+                                        openGymInMaps({
+                                          ...g,
+                                          address: g.addressText,
+                                        })
+                                      }
+                                      style={{ minHeight: 40, paddingHorizontal: 14 }}
+                                    />
+                                  </View>
+                                </View>
+                              );
+                            })}
+                          </View>
+                          <ProviderAttribution>Sumber: AmbatuMove</ProviderAttribution>
+                        </>
+                      ) : !gymsLoading && !gymsError ? (
+                        <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                          Belum ada daftar gym otomatis untuk lokasi ini. Buka Direktori Gym untuk mencari berdasarkan kota, radius GPS, atau peralatan.
+                        </Text>
+                      ) : null}
+
+                      <PrimaryButton
+                        title="Cari Gym untuk Rencana Ini"
+                        onPress={() =>
+                          navigation.navigate(ROUTES.Gyms, {
+                            initialQuery: effectiveCity || undefined,
+                            initialEquipment: gymProfile.directoryEquipmentHint || undefined,
+                            recommendedReason: `${gymProfile.caseTitle}${gymProfile.hasSpecificCase ? ` (${gymProfile.caseSubject})` : ''}`,
+                            userLocation: userLocation || undefined,
+                          })
+                        }
+                      />
+                    </Card>
+                  </>
                 )}
               </>
             )}

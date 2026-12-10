@@ -49,12 +49,18 @@ function getGymCoords(gym) {
 }
 
 export function GymsScreen({ navigation, route }) {
-  const [query, setQuery] = useState('');
-  const [equipment, setEquipment] = useState('');
-  const [selectedFacility, setSelectedFacility] = useState('');
+  const initialQueryParam = route?.params?.initialQuery || '';
+  const initialEquipmentParam = route?.params?.initialEquipment || '';
+  const initialFacilityParam = route?.params?.initialFacility || '';
+  const recommendedReason = route?.params?.recommendedReason || '';
+  const initialUserLocation = route?.params?.userLocation || null;
+
+  const [query, setQuery] = useState(initialQueryParam);
+  const [equipment, setEquipment] = useState(initialEquipmentParam);
+  const [selectedFacility, setSelectedFacility] = useState(initialFacilityParam);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
-  const [radiusKm, setRadiusKm] = useState(5);
-  const [filterOpen, setFilterOpen] = useState(false);
+  const [radiusKm, setRadiusKm] = useState(initialUserLocation ? 15 : 5);
+  const [filterOpen, setFilterOpen] = useState(Boolean(initialEquipmentParam || initialFacilityParam));
 
   const [facilities, setFacilities] = useState([]);
   const [gyms, setGyms] = useState([]);
@@ -63,7 +69,7 @@ export function GymsScreen({ navigation, route }) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
 
-  const [userLocation, setUserLocation] = useState(null);
+  const [userLocation, setUserLocation] = useState(initialUserLocation);
   const [locBusy, setLocBusy] = useState(false);
   const [locNote, setLocNote] = useState('');
 
@@ -102,20 +108,40 @@ export function GymsScreen({ navigation, route }) {
       setError('');
     }
     try {
-      const res = await ApiService.move.gyms({
-        q: q.trim() || undefined,
-        latitude: loc?.latitude,
-        longitude: loc?.longitude,
-        radius_km: loc ? rad : undefined,
-        facility: fac || undefined,
-        equipment: eq.trim() || undefined,
-        verification_status: verified ? 'verified' : undefined,
-        limit: PAGE_SIZE,
-        offset,
-      });
-      const list = Array.isArray(res?.data) ? res.data : [];
+      let list = [];
+      let nextPagination = null;
+      try {
+        const res = await ApiService.move.gyms({
+          q: q.trim() || undefined,
+          latitude: loc?.latitude,
+          longitude: loc?.longitude,
+          radius_km: loc ? rad : undefined,
+          facility: fac || undefined,
+          equipment: eq.trim() || undefined,
+          verification_status: verified ? 'verified' : undefined,
+          limit: PAGE_SIZE,
+          offset,
+        });
+        list = Array.isArray(res?.data) ? res.data : [];
+        nextPagination = res?.meta?.pagination || null;
+      } catch (moveErr) {
+        if (!append && ApiService.integration?.fitnessGyms) {
+          const fallbackRes = await ApiService.integration.fitnessGyms(
+            q.trim() || undefined,
+            loc ? { latitude: loc.latitude, longitude: loc.longitude, radius_km: rad } : {},
+          );
+          if (Array.isArray(fallbackRes?.items) && fallbackRes.items.length > 0) {
+            list = fallbackRes.items;
+            nextPagination = { total: fallbackRes.total ?? list.length, has_more: false };
+          } else {
+            throw moveErr;
+          }
+        } else {
+          throw moveErr;
+        }
+      }
       setGyms((prev) => (append ? [...prev, ...list] : list));
-      setPagination(res?.meta?.pagination || null);
+      setPagination(nextPagination);
     } catch (e) {
       if (!append) setGyms([]);
       setError(getError(e));
@@ -206,6 +232,16 @@ export function GymsScreen({ navigation, route }) {
       route={route || { name: ROUTES.Gyms }}
       title="Direktori Gym"
     >
+      {recommendedReason ? (
+        <Card compact tone="accent" style={{ gap: 4 }}>
+          <Text style={[styles.cardTitle, { marginTop: 0 }]}>
+            Rekomendasi dari Rencana Personal
+          </Text>
+          <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
+            {recommendedReason}
+          </Text>
+        </Card>
+      ) : null}
       <TextField
         label="Cari gym"
         value={query}

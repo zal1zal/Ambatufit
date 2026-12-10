@@ -43,16 +43,23 @@ import {
 } from './screenHelpers';
 
 export function AssistantChatScreen({ navigation, route }) {
+  const initialPromptParam = route?.params?.initialPrompt || '';
   const convList = useRemote(() => ApiService.conversations.list(), [], navigation);
   const [activeConvId, setActiveConvId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState('');
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(initialPromptParam);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const skipFetchForConv = useRef(null);
+
+  useEffect(() => {
+    if (route?.params?.initialPrompt) {
+      setInput(route.params.initialPrompt);
+    }
+  }, [route?.params?.initialPrompt]);
 
   const convs = records(convList.data);
 
@@ -307,6 +314,20 @@ export function AssistantChatScreen({ navigation, route }) {
               </View>
             ) : null}
             <FormattedText text={m.content} dark={isUser} />
+            {isSafetyAlert ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                <SecondaryButton
+                  title="Cek Gejala Terstruktur"
+                  onPress={() => navigation.navigate(ROUTES.SymptomAssessment)}
+                  style={{ flex: 1, minHeight: 40 }}
+                />
+                <SecondaryButton
+                  title="Konsultasi Dokter"
+                  onPress={() => navigation.navigate(ROUTES.Professionals, { specialty: 'doctor' })}
+                  style={{ flex: 1, minHeight: 40 }}
+                />
+              </View>
+            ) : null}
             {webRefs.length > 0 && (
               <View style={{ marginTop: 4, gap: 6 }}>
                 {webRefs.map((cit, idx) => (

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, View, Pressable } from 'react-native';
+import { Linking, Text, View, Pressable } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import { t } from '../theme/copy';
@@ -17,7 +17,7 @@ import {
 import { useRemote, DataState, Page } from './screenHelpers';
 
 export function AssessmentResultScreen({ navigation, route }) {
-  const id = route.params?.assessment_id;
+  const id = route?.params?.assessment_id;
   const remote = useRemote(
     () =>
       id
@@ -105,67 +105,107 @@ export function AssessmentResultScreen({ navigation, route }) {
                 : 'Diskusikan hasil penilaian ini dengan dokter atau ahli gizi.'}
             </Text>
             <View style={{ gap: 8, marginTop: 4 }}>
-              {!isUrgent ? (
-                <PrimaryButton
-                  title="Cari Tenaga Profesional"
-                  onPress={() =>
-                    navigation.navigate(ROUTES.Professionals, {
-                      assessment_id: id,
-                      specialty: 'doctor',
-                    })
-                  }
-                />
+              {isUrgent ? (
+                <>
+                  <PrimaryButton
+                    title="Hubungi Layanan Darurat (119)"
+                    onPress={() => {
+                      Linking.openURL('tel:119').catch(() => {});
+                    }}
+                  />
+                  <SecondaryButton
+                    title="Konsultasi Dokter Lanjutan"
+                    onPress={() =>
+                      navigation.navigate(ROUTES.Professionals, {
+                        assessment_id: id,
+                        specialty: 'doctor',
+                      })
+                    }
+                  />
+                </>
               ) : (
-                <SecondaryButton
-                  title="Konsultasi Dokter Lanjutan"
-                  onPress={() =>
-                    navigation.navigate(ROUTES.Professionals, {
-                      assessment_id: id,
-                      specialty: 'doctor',
-                    })
-                  }
-                />
+                <>
+                  <PrimaryButton
+                    title="Cari Tenaga Profesional"
+                    onPress={() =>
+                      navigation.navigate(ROUTES.Professionals, {
+                        assessment_id: id,
+                        specialty: 'doctor',
+                      })
+                    }
+                  />
+                  <SecondaryButton
+                    title="Konsultasi Ahli Gizi"
+                    onPress={() =>
+                      navigation.navigate(ROUTES.Professionals, {
+                        assessment_id: id,
+                        specialty: 'dietitian',
+                      })
+                    }
+                  />
+                </>
               )}
-              <SecondaryButton
-                title="Konsultasi Ahli Gizi"
-                onPress={() =>
-                  navigation.navigate(ROUTES.Professionals, {
-                    assessment_id: id,
-                    specialty: 'dietitian',
-                  })
-                }
-              />
             </View>
           </DarkHeroCard>
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={() =>
-              navigation.navigate(ROUTES.Medications, {
-                assessment_id: id,
-                fallback_otc: !isUrgent,
-              })
-            }
-            style={({ pressed }) => ({
-              minHeight: 48,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              paddingVertical: 14,
-              paddingHorizontal: 14,
-              borderRadius: tokens.radius.md,
-              borderWidth: 1,
-              borderColor: tokens.color.accent,
-              backgroundColor: pressed ? tokens.color.grid : tokens.color.accentBackground,
-            })}
-          >
-            <Text style={[styles.body, { color: tokens.color.text, marginTop: 0 }]}>
-              Informasi Obat Edukatif
-            </Text>
-            <Text style={{ fontSize: 18, color: tokens.color.accent, fontFamily: fontFamilies.bodySemiBold }}>
-              ›
-            </Text>
-          </Pressable>
+          {!isUrgent && (
+            <>
+              <Card compact style={{ gap: 8 }}>
+                <Text style={[styles.cardTitle, { marginTop: 0 }]}>
+                  Sesuaikan Rencana & Aktivitas Gym
+                </Text>
+                <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                  Bawa hasil penilaian ini ke Rencana Personal agar jadwal, gizi, dan rekomendasi gym langsung disesuaikan dengan keluhan Anda.
+                </Text>
+                <PrimaryButton
+                  title="Buat Rencana Personal dari Hasil Ini"
+                  onPress={() =>
+                    navigation.navigate(ROUTES.PersonalizedPlan, {
+                      initialComplaint: (a.summary || '').slice(0, 140),
+                      assessmentSummary: a.summary || '',
+                    })
+                  }
+                />
+                <SecondaryButton
+                  title="Tanya Asisten AI tentang Hasil Ini"
+                  onPress={() =>
+                    navigation.navigate(ROUTES.AssistantChat, {
+                      initialPrompt: `Saya baru saja melakukan cek gejala dengan ringkasan: "${(a.summary || '').slice(0, 180)}". Apa yang perlu saya perhatikan dan aktivitas apa yang aman?`,
+                    })
+                  }
+                />
+              </Card>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  navigation.navigate(ROUTES.Medications, {
+                    assessment_id: id,
+                    fallback_otc: true,
+                  })
+                }
+                style={({ pressed }) => ({
+                  minHeight: 48,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingVertical: 14,
+                  paddingHorizontal: 14,
+                  borderRadius: tokens.radius.md,
+                  borderWidth: 1,
+                  borderColor: tokens.color.accent,
+                  backgroundColor: pressed ? tokens.color.grid : tokens.color.accentBackground,
+                })}
+              >
+                <Text style={[styles.body, { color: tokens.color.text, marginTop: 0 }]}>
+                  Informasi Obat Edukatif
+                </Text>
+                <Text style={{ fontSize: 18, color: tokens.color.accent, fontFamily: fontFamilies.bodySemiBold }}>
+                  ›
+                </Text>
+              </Pressable>
+            </>
+          )}
 
           <SecondaryButton
             title="Lihat riwayat"

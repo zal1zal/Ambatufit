@@ -196,18 +196,27 @@ export function SymptomAssessmentScreen({ navigation }) {
     const combinedText = [freeText.trim(), presetText, severityText, extraNotes]
       .filter(Boolean)
       .join('. ');
-    if (!entries.length && combinedText) {
+    const hasUnanalyzedText = Boolean(freeText.trim()) && !aiPreview;
+    if ((!entries.length || hasUnanalyzedText) && combinedText && ApiService.assessments?.analyzeText) {
       setBusy(true);
       try {
         const res = await ApiService.assessments.analyzeText({
           text: combinedText,
-          ensure_non_empty: true,
+          ensure_non_empty: !entries.length,
         });
-        entries = (res.evidence_entries || []).map((e) => [e.evidence_code, e.value]);
+        const merged = new Map(entries);
+        (res.evidence_entries || []).forEach((e) => {
+          if (e?.evidence_code && !merged.has(e.evidence_code)) {
+            merged.set(e.evidence_code, e.value);
+          }
+        });
+        entries = Array.from(merged.entries());
       } catch (e) {
-        setBusy(false);
-        setError(getError(e));
-        return;
+        if (!entries.length) {
+          setBusy(false);
+          setError(getError(e));
+          return;
+        }
       }
     }
     if (!entries.length) {
@@ -359,6 +368,7 @@ export function SymptomAssessmentScreen({ navigation }) {
             onPress={() => {
               setAnswers({});
               setSelectedPresetLabels([]);
+              setAiPreview(null);
             }}
           />
         )}

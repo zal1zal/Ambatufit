@@ -301,6 +301,8 @@ export function ProgressScreen({ navigation, route }) {
     [mealSource, setMealSource] = useState(''),
     [mealPortions, setMealPortions] = useState('1'),
     [mealCalories, setMealCalories] = useState(''),
+    [mealMacros, setMealMacros] = useState({ protein_g: null, carbs_g: null, fat_g: null }),
+    [showAllHistory, setShowAllHistory] = useState(false),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(''),
     [error, setError] = useState('');
@@ -316,6 +318,11 @@ export function ProgressScreen({ navigation, route }) {
       } else {
         setMealCalories('');
       }
+      setMealMacros({
+        protein_g: prefill.protein_g != null && Number.isFinite(Number(prefill.protein_g)) ? Number(prefill.protein_g) : null,
+        carbs_g: prefill.carbs_g != null && Number.isFinite(Number(prefill.carbs_g)) ? Number(prefill.carbs_g) : null,
+        fat_g: prefill.fat_g != null && Number.isFinite(Number(prefill.fat_g)) ? Number(prefill.fat_g) : null,
+      });
       setNote((prev) => (prev.trim() ? prev : `Mencatat konsumsi ${prefill.name}`));
       navigation?.setParams?.({ prefillMeal: undefined });
     }
@@ -359,22 +366,24 @@ export function ProgressScreen({ navigation, route }) {
 
     const now = new Date();
     const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    ApiService.nourish
-      ?.dailySummary?.(todayIso, 'Asia/Jakarta')
-      ?.then((sum) => {
-        if (!alive || !sum) return;
-        const totals = sum.totals || sum.consumed || sum;
-        const kcal = pickNum(totals?.caloriesKcal, totals?.calories_kcal, totals?.energyKcal, totals?.calories);
-        const prot = pickNum(totals?.proteinG, totals?.protein_g, totals?.protein);
-        if (kcal != null || prot != null) {
-          setNutritionBrief((prev) => ({
-            ...prev,
-            consumedKcal: kcal,
-            consumedProtein: prot,
-          }));
-        }
-      })
-      ?.catch(() => {});
+    if (ApiService.nourish?.hasToken?.() && ApiService.nourish?.dailySummary) {
+      ApiService.nourish
+        .dailySummary(todayIso, 'Asia/Jakarta')
+        .then((sum) => {
+          if (!alive || !sum) return;
+          const totals = sum.totals || sum.consumed || sum;
+          const kcal = pickNum(totals?.caloriesKcal, totals?.calories_kcal, totals?.energyKcal, totals?.calories);
+          const prot = pickNum(totals?.proteinG, totals?.protein_g, totals?.protein);
+          if (kcal != null || prot != null) {
+            setNutritionBrief((prev) => ({
+              ...prev,
+              consumedKcal: kcal,
+              consumedProtein: prot,
+            }));
+          }
+        })
+        .catch(() => {});
+    }
 
     ApiService.integration
       ?.nutritionFoods?.()
@@ -385,19 +394,62 @@ export function ProgressScreen({ navigation, route }) {
       })
       ?.catch(() => {});
 
-    ApiService.move
-      ?.gyms?.({ limit: 4 })
-      ?.then((res) => {
-        if (!alive) return;
-        const list = Array.isArray(res?.data) ? res.data : records(res);
-        setQuickGyms(list.filter((g) => g?.name).slice(0, 4));
-      })
-      .catch(() => {});
+    const loadQuickGyms = async () => {
+      try {
+        if (ApiService.move?.gyms) {
+          const res = await ApiService.move.gyms({ limit: 4 });
+          const list = Array.isArray(res?.data) ? res.data : records(res);
+          if (alive && list.length > 0) {
+            setQuickGyms(list.filter((g) => g?.name).slice(0, 4));
+            return;
+          }
+        }
+      } catch {
+        // Fall back to integration endpoint below
+      }
+      try {
+        if (ApiService.integration?.fitnessGyms) {
+          const fallback = await ApiService.integration.fitnessGyms();
+          const list = Array.isArray(fallback?.items) ? fallback.items : [];
+          if (alive && list.length > 0) {
+            setQuickGyms(list.filter((g) => g?.name).slice(0, 4));
+          }
+        }
+      } catch {
+        // Ignore when both partner endpoints are unavailable
+      }
+    };
+    loadQuickGyms();
 
     return () => {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!navigation?.addListener) return undefined;
+    const unsub = navigation.addListener('focus', () => {
+      r.reload();
+      ApiService.plans
+        ?.list?.()
+        ?.then((res) => {
+          const list = records(res);
+          const preferred = list.find((p) => p.status === 'active') || list[0];
+          const sched = preferred?.personalization_basis?.daily_schedule;
+          if (Array.isArray(sched) && sched.length) setActiveSchedule(sched);
+          const nt = preferred?.nutrition?.targets;
+          if (nt) {
+            setNutritionBrief((prev) => ({
+              ...prev,
+              targetKcal: pickNum(nt.daily_calories_kcal, nt.calories_kcal, nt.caloriesKcal, nt.calories),
+              targetProtein: pickNum(nt.protein_g, nt.proteinG, nt.protein),
+            }));
+          }
+        })
+        ?.catch(() => {});
+    });
+    return unsub;
+  }, [navigation]);
 
   const currentModeObj = TODAY_MODES.find((m) => m.key === todayMode) || TODAY_MODES[0];
   const todayTasks =
@@ -506,7 +558,7 @@ export function ProgressScreen({ navigation, route }) {
   };
 
   const save = async () => {
-    if (!note.trim() && !selectedWorkout) {
+    if (!note.trim() && !selectedWorkout && !mealName.trim()) {
       setError('Masukkan catatan singkat sebelum menyimpan.');
       return;
     }
@@ -532,6 +584,13 @@ export function ProgressScreen({ navigation, route }) {
             ? Math.round(unitCalories * parsedPortions)
             : unitCalories
           : null;
+      const scaleMacro = (v) =>
+        v != null && Number.isFinite(Number(v))
+          ? Math.round(Number(v) * parsedPortions * 10) / 10
+          : null;
+      const computedProtein = scaleMacro(mealMacros.protein_g);
+      const computedCarbs = scaleMacro(mealMacros.carbs_g);
+      const computedFat = scaleMacro(mealMacros.fat_g);
       const mealLogs = mealName.trim()
         ? [
             {
@@ -539,13 +598,16 @@ export function ProgressScreen({ navigation, route }) {
               portions: parsedPortions,
               portion_unit: 'porsi',
               ...(computedCalories != null ? { calories_kcal: computedCalories } : {}),
+              ...(computedProtein != null ? { protein_g: computedProtein } : {}),
+              ...(computedCarbs != null ? { carbs_g: computedCarbs } : {}),
+              ...(computedFat != null ? { fat_g: computedFat } : {}),
               provider_id: mealSource === 'nourish' ? 'ambatunoutrish' : 'ambatufit_manual',
             },
           ]
         : [];
       const finalNote = selectedWorkout
         ? `Sesi Latihan Gym | Lokasi: ${selectedWorkout.gymName} | Fokus: ${selectedWorkout.focus} | Durasi: ${selectedWorkout.durationMinutes} menit${note.trim() ? ` | Catatan: ${note.trim()}` : ''}`
-        : note.trim();
+        : note.trim() || `Mencatat konsumsi ${mealName.trim()}`;
       const finalTags = selectedWorkout
         ? Array.from(new Set([...selectedTags, 'latihan_gym']))
         : selectedTags;
@@ -562,6 +624,7 @@ export function ProgressScreen({ navigation, route }) {
       setMealSource('');
       setMealPortions('1');
       setMealCalories('');
+      setMealMacros({ protein_g: null, carbs_g: null, fat_g: null });
       setNotice('Catatan perkembangan berhasil disimpan.');
       await Promise.all([r.reload(), summaryRemote.reload()]);
     } catch (e) {
@@ -836,6 +899,7 @@ export function ProgressScreen({ navigation, route }) {
                       setMealSource('');
                       setMealCalories('');
                       setMealPortions('1');
+                      setMealMacros({ protein_g: null, carbs_g: null, fat_g: null });
                       return;
                     }
                     setMealName(String(food.name || ''));
@@ -844,6 +908,11 @@ export function ProgressScreen({ navigation, route }) {
                     setMealCalories(
                       food.calories_kcal != null ? String(food.calories_kcal) : '',
                     );
+                    setMealMacros({
+                      protein_g: food.protein_g != null ? Number(food.protein_g) : null,
+                      carbs_g: food.carbs_g != null ? Number(food.carbs_g) : null,
+                      fat_g: food.fat_g != null ? Number(food.fat_g) : null,
+                    });
                     setNote((prev) =>
                       prev.trim() ? prev : `Mencatat konsumsi ${food.name}`,
                     );
@@ -1306,7 +1375,7 @@ export function ProgressScreen({ navigation, route }) {
             <TechnicalLabel>{items.length} catatan</TechnicalLabel>
           </View>
           <View style={{ gap: 10 }}>
-            {items.slice(0, 10).map((x, idx) => {
+            {(showAllHistory ? items : items.slice(0, 10)).map((x, idx) => {
               const parsed = parseProgressHistoryItem(x);
               return (
                 <View
@@ -1565,6 +1634,12 @@ export function ProgressScreen({ navigation, route }) {
               );
             })}
           </View>
+          {items.length > 10 ? (
+            <SecondaryButton
+              title={showAllHistory ? 'Tampilkan 10 terbaru' : `Lihat semua (${items.length} catatan)`}
+              onPress={() => setShowAllHistory((v) => !v)}
+            />
+          ) : null}
         </Card>
       )}
     </Page>

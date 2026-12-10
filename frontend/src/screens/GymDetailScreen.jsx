@@ -46,12 +46,16 @@ function getGymCoords(gym) {
 export function GymDetailScreen({ navigation, route }) {
   const initialGym = route?.params?.gym || null;
   const gymId = route?.params?.gym_id || initialGym?.id || null;
+  const recommendedFocus = route?.params?.recommendedFocus || '';
+  const planCaseTitle = route?.params?.planCaseTitle || '';
   const [gym, setGym] = useState(initialGym);
   const [facilities, setFacilities] = useState(Array.isArray(initialGym?.facilities) ? initialGym.facilities : []);
   const [loading, setLoading] = useState(Boolean(gymId));
   const [error, setError] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(45);
-  const [workoutFocus, setWorkoutFocus] = useState('Latihan Beban');
+  const [workoutFocus, setWorkoutFocus] = useState(
+    WORKOUT_FOCUSES.includes(recommendedFocus) ? recommendedFocus : 'Latihan Beban',
+  );
 
   const loadDetail = () => {
     if (!gymId) {
@@ -162,10 +166,11 @@ export function GymDetailScreen({ navigation, route }) {
 
           <Card style={{ gap: 12 }}>
             <View style={{ gap: 2 }}>
-              <TechnicalLabel>CATAT KE PERKEMBANGAN</TechnicalLabel>
               <Text style={[styles.cardTitle, { marginTop: 0 }]}>Selesai latihan di gym ini?</Text>
               <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                Pilih fokus dan durasi untuk langsung mencatat sesi latihan Anda di halaman Perkembangan.
+                {planCaseTitle
+                  ? `Fokus latihan otomatis disarankan untuk "${planCaseTitle}". Pilih durasi untuk mencatat sesi di Perkembangan.`
+                  : 'Pilih fokus dan durasi untuk langsung mencatat sesi latihan Anda di halaman Perkembangan.'}
               </Text>
             </View>
             <View style={{ gap: 6 }}>

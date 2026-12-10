@@ -1,23 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import { t } from '../theme/copy';
 import { tokens } from '../theme/tokens';
 import { fontFamilies } from '../theme/fonts';
-import { assets } from '../theme/assets';
-import {
-  GymMapCard,
-  getCurrentUserLocation,
-  haversineKm,
-  openGymInMaps,
-} from '../components/GymMapCard';
 import {
   AccordionSection,
   Card,
   DarkHeroCard,
   InfoList,
-  PrimaryButton,
   SecondaryButton,
   StatusBadge,
   uiStyles as styles,
@@ -25,62 +17,16 @@ import {
 import { useAuth } from '../state/AuthContext';
 import {
   GOAL_LABEL_ID,
-  PREF_LABEL_ID,
-  PLAN_STATUS_LABEL_ID,
-  BPOM_SCAN_PRESETS,
   toHumanPrefList,
-  records,
-  getError,
-  findMatchedAllergies,
   useRemote,
-  guidanceReadiness,
   DataState,
   Page,
 } from './screenHelpers';
 
-export function ProfileScreen({ navigation }) {
+export function ProfileScreen({ navigation, route }) {
   const r = useRemote(() => ApiService.profile.get(), [], navigation);
   const auth = useAuth();
   const p = r.data || {};
-  const [currentPassword, setCurrentPassword] = useState(''),
-    [newPassword, setNewPassword] = useState(''),
-    [confirmPassword, setConfirmPassword] = useState(''),
-    [pwdOpen, setPwdOpen] = useState(false),
-    [pwdBusy, setPwdBusy] = useState(false),
-    [pwdError, setPwdError] = useState(''),
-    [pwdNotice, setPwdNotice] = useState('');
-  const handlePasswordChange = async () => {
-    setPwdError('');
-    setPwdNotice('');
-    if (!currentPassword || currentPassword.length < 6) {
-      setPwdError('Masukkan kata sandi saat ini (minimal 6 karakter).');
-      return;
-    }
-    if (!newPassword || newPassword.length < 6) {
-      setPwdError('Kata sandi baru minimal 6 karakter.');
-      return;
-    }
-    if (confirmPassword !== newPassword) {
-      setPwdError('Konfirmasi kata sandi baru tidak cocok.');
-      return;
-    }
-    if (currentPassword === newPassword) {
-      setPwdError('Kata sandi baru harus berbeda dari kata sandi saat ini.');
-      return;
-    }
-    setPwdBusy(true);
-    try {
-      const res = await ApiService.auth.changePassword(currentPassword, newPassword);
-      setPwdNotice(res?.message || 'Kata sandi berhasil diperbarui.');
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-    } catch (e) {
-      setPwdError(getError(e));
-    } finally {
-      setPwdBusy(false);
-    }
-  };
   const rawName = p.display_name || auth.user?.display_name || p.name || '';
   const emailPrefix = String(auth.user?.email || '').split('@')[0] || '';
   const handleBase =
@@ -89,16 +35,10 @@ export function ProfileScreen({ navigation }) {
       .replace(/[^a-z0-9._-]+/g, '.')
       .replace(/^\.+|\.+$/g, '') || 'pengguna';
   const username = `@${handleBase}`;
-  const goalOptions = [
-    { key: 'general_wellbeing', label: 'Kesejahteraan umum' },
-    { key: 'balanced_nutrition', label: 'Nutrisi seimbang' },
-    { key: 'active_lifestyle', label: 'Gaya hidup aktif' },
-    { key: 'muscle_gain', label: 'Peningkatan massa otot' },
-  ];
   return (
     <Page
       navigation={navigation}
-      route={{ name: 'Profile' }}
+      route={route || { name: 'Profile' }}
       title="Profil Kesehatan"
     >
       <DataState loading={r.loading} error={r.error} reload={r.reload} />
