@@ -383,41 +383,85 @@ export const nourishErrorSchema = z
   })
   .passthrough();
 
-export const nourishNutrientFactsSchema = z
-  .object({
-    caloriesKcal: z.number().nonnegative().nullable().optional(),
-    energyKcal: z.number().nonnegative().nullable().optional(),
-    calories: z.number().nonnegative().nullable().optional(),
-    proteinG: z.number().nonnegative().nullable().optional(),
-    protein: z.number().nonnegative().nullable().optional(),
-    carbsG: z.number().nonnegative().nullable().optional(),
-    carbohydratesG: z.number().nonnegative().nullable().optional(),
-    carbs: z.number().nonnegative().nullable().optional(),
-    fatG: z.number().nonnegative().nullable().optional(),
-    fat: z.number().nonnegative().nullable().optional(),
-    sugarG: z.number().nonnegative().nullable().optional(),
-    sugar: z.number().nonnegative().nullable().optional(),
-    sodiumMg: z.number().nonnegative().nullable().optional(),
-    sodium: z.number().nonnegative().nullable().optional(),
-  })
-  .passthrough();
+const optionalNonNegNum = z.preprocess((val) => {
+  if (val === undefined || val === null || val === '') return null;
+  if (typeof val === 'number') return Number.isFinite(val) && val >= 0 ? val : null;
+  if (typeof val === 'string') {
+    const cleaned = val.trim().replace(',', '.');
+    if (!cleaned) return null;
+    const n = Number(cleaned);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+  return null;
+}, z.number().nonnegative().nullable().optional());
 
-export const nourishLinkStatusSchema = z
-  .object({
-    linked: z.boolean(),
-    ambatufitUserId: z.string().nullable().optional(),
-    linkedAt: z.string().nullable().optional(),
-  })
-  .passthrough();
+const optionalNonNegInt = z.preprocess((val) => {
+  if (val === undefined || val === null || val === '') return undefined;
+  const n = typeof val === 'number' ? val : Number(String(val).trim());
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.trunc(n);
+}, z.number().int().nonnegative().optional());
 
-export const nourishPlanSchema = z
-  .object({
-    sourceName: z.string().nullable().optional(),
-    version: z.union([z.number(), z.string()]).nullable().optional(),
-    updatedAt: z.string().nullable().optional(),
-    targets: z.record(z.any()).nullable().optional(),
-  })
-  .passthrough();
+const unwrapDataEnvelope = (val) => {
+  if (val && typeof val === 'object' && !Array.isArray(val) && val.data && typeof val.data === 'object' && !Array.isArray(val.data)) {
+    return val.data;
+  }
+  return val;
+};
+
+export const nourishNutrientFactsSchema = z.preprocess(
+  unwrapDataEnvelope,
+  z
+    .object({
+      caloriesKcal: optionalNonNegNum,
+      daily_calories_kcal: optionalNonNegNum,
+      calories_kcal: optionalNonNegNum,
+      energyKcal: optionalNonNegNum,
+      energy_kcal: optionalNonNegNum,
+      calories: optionalNonNegNum,
+      proteinG: optionalNonNegNum,
+      protein_g: optionalNonNegNum,
+      protein: optionalNonNegNum,
+      carbsG: optionalNonNegNum,
+      carbs_g: optionalNonNegNum,
+      carbohydratesG: optionalNonNegNum,
+      carbohydrates_g: optionalNonNegNum,
+      carbs: optionalNonNegNum,
+      fatG: optionalNonNegNum,
+      fat_g: optionalNonNegNum,
+      fat: optionalNonNegNum,
+      sugarG: optionalNonNegNum,
+      sugar_g: optionalNonNegNum,
+      sugar: optionalNonNegNum,
+      sodiumMg: optionalNonNegNum,
+      sodium_mg: optionalNonNegNum,
+      sodium: optionalNonNegNum,
+    })
+    .passthrough(),
+);
+
+export const nourishLinkStatusSchema = z.preprocess(
+  unwrapDataEnvelope,
+  z
+    .object({
+      linked: z.boolean(),
+      ambatufitUserId: z.string().nullable().optional(),
+      linkedAt: z.string().nullable().optional(),
+    })
+    .passthrough(),
+);
+
+export const nourishPlanSchema = z.preprocess(
+  unwrapDataEnvelope,
+  z
+    .object({
+      sourceName: z.string().nullable().optional(),
+      version: z.union([z.number(), z.string()]).nullable().optional(),
+      updatedAt: z.string().nullable().optional(),
+      targets: z.record(z.any()).nullable().optional(),
+    })
+    .passthrough(),
+);
 
 export const nourishConflictsSchema = z.union([
   z.array(z.record(z.any())),
@@ -429,24 +473,58 @@ export const nourishConflictsSchema = z.union([
     .passthrough(),
 ]);
 
-export const nourishDailyTargetsSchema = nourishNutrientFactsSchema
-  .extend({
-    source: z.string().nullable().optional(),
-    sugarLimitG: z.number().nonnegative().nullable().optional(),
-    sodiumLimitMg: z.number().nonnegative().nullable().optional(),
-  })
-  .passthrough();
+export const nourishDailyTargetsSchema = z.preprocess(
+  unwrapDataEnvelope,
+  z
+    .object({
+      source: z.string().nullable().optional(),
+      caloriesKcal: optionalNonNegNum,
+      daily_calories_kcal: optionalNonNegNum,
+      calories_kcal: optionalNonNegNum,
+      energyKcal: optionalNonNegNum,
+      energy_kcal: optionalNonNegNum,
+      calories: optionalNonNegNum,
+      proteinG: optionalNonNegNum,
+      protein_g: optionalNonNegNum,
+      protein: optionalNonNegNum,
+      carbsG: optionalNonNegNum,
+      carbs_g: optionalNonNegNum,
+      carbohydratesG: optionalNonNegNum,
+      carbohydrates_g: optionalNonNegNum,
+      carbs: optionalNonNegNum,
+      fatG: optionalNonNegNum,
+      fat_g: optionalNonNegNum,
+      fat: optionalNonNegNum,
+      sugarG: optionalNonNegNum,
+      sugar_g: optionalNonNegNum,
+      sugar: optionalNonNegNum,
+      sodiumMg: optionalNonNegNum,
+      sodium_mg: optionalNonNegNum,
+      sodium: optionalNonNegNum,
+      sugarLimitG: optionalNonNegNum,
+      sugar_limit_g: optionalNonNegNum,
+      max_sugar_g: optionalNonNegNum,
+      sodiumLimitMg: optionalNonNegNum,
+      sodium_limit_mg: optionalNonNegNum,
+      max_sodium_mg: optionalNonNegNum,
+    })
+    .passthrough(),
+);
 
-export const nourishDailySummarySchema = z
-  .object({
-    date: z.string().optional(),
-    timezone: z.string().optional(),
-    totals: nourishNutrientFactsSchema.nullable().optional(),
-    consumed: nourishNutrientFactsSchema.nullable().optional(),
-    targets: nourishDailyTargetsSchema.nullable().optional(),
-    incompleteCount: z.number().int().nonnegative().optional(),
-  })
-  .passthrough();
+export const nourishDailySummarySchema = z.preprocess(
+  unwrapDataEnvelope,
+  z
+    .object({
+      date: z.string().optional(),
+      timezone: z.string().optional(),
+      totals: nourishNutrientFactsSchema.nullable().optional(),
+      consumed: nourishNutrientFactsSchema.nullable().optional(),
+      targets: nourishDailyTargetsSchema.nullable().optional(),
+      incompleteCount: optionalNonNegInt,
+      incomplete_count: optionalNonNegInt,
+    })
+    .passthrough(),
+);
 
 export const nourishPreferenceSchema = z
   .object({

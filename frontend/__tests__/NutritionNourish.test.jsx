@@ -6,7 +6,12 @@ import {
   extractEvidenceSummary,
   mapSuitabilityBadge,
   mapTargetSourceLabel,
+  summarizeTodayMonitoringMeals,
 } from '../src/services/nutritionHelpers';
+import {
+  nourishDailySummarySchema,
+  nourishDailyTargetsSchema,
+} from '../src/contracts/schemas';
 import { NutritionScreen } from '../src/screens/NutritionScreen';
 import { ApiService } from '../src/services/ApiService';
 import { ApiError } from '../src/services/apiErrors';
@@ -87,6 +92,68 @@ describe('nutritionHelpers (kalkulasi kecukupan & mapping tanpa raw enum)', () =
       { protein: 90, energy: 2000 },
     );
     expect(label).toBe('+22 g protein · 24% target harian');
+  });
+
+  test('handles wrapped envelopes, snake_case, numeric strings, and null/corrupt payloads without throwing', () => {
+    const parsedTargets = nourishDailyTargetsSchema.parse({
+      data: {
+        source: 'NUTRITION_PLAN',
+        daily_calories_kcal: '2200',
+        protein_g: '110.5',
+        carbs_g: '',
+        fat_g: null,
+        sugar_limit_g: '45',
+        sodium_limit_mg: '1800',
+      },
+    });
+    const parsedSummary = nourishDailySummarySchema.parse({
+      data: {
+        incomplete_count: '1',
+        totals: {
+          calories_kcal: '1100',
+          protein_g: '55',
+          carbs_g: '120',
+          fat_g: '30',
+        },
+      },
+    });
+
+    const adequacy = computeDailyAdequacy(parsedSummary, parsedTargets);
+    expect(adequacy.targets.energy).toBe(2200);
+    expect(adequacy.targets.protein).toBe(110.5);
+    expect(adequacy.consumed.energy).toBe(1100);
+    expect(adequacy.percents.energy).toBe(50);
+    expect(adequacy.incompleteCount).toBe(1);
+
+    // Null / empty / invalid shapes never crash
+    const empty = computeDailyAdequacy(null, undefined, null, null);
+    expect(empty.consumed.energy).toBeNull();
+    expect(empty.targets.energy).toBeNull();
+  });
+
+  test('summarizes today monitoring meal_logs safely including mixed string and object entries', () => {
+    const now = new Date('2026-12-10T10:00:00');
+    const summary = summarizeTodayMonitoringMeals(
+      [
+        {
+          recorded_at: '2026-12-10T08:00:00',
+          meal_logs: [
+            { name: 'Nasi Ayam', calories_kcal: '450', protein_g: 32, carbs_g: 50, fat_g: 10 },
+            'Pisang 1 buah',
+          ],
+        },
+        {
+          recorded_at: '2026-12-09T18:00:00',
+          meal_logs: [{ name: 'Kemarin', calories_kcal: 999 }],
+        },
+      ],
+      now,
+    );
+    expect(summary).not.toBeNull();
+    expect(summary.mealCount).toBe(2);
+    expect(summary.incompleteCount).toBe(1);
+    expect(summary.totals.caloriesKcal).toBe(450);
+    expect(summary.totals.proteinG).toBe(32);
   });
 });
 

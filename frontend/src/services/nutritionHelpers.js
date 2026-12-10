@@ -3,6 +3,13 @@ import { tokens } from '../theme/tokens';
 export function pickNum(...candidates) {
   for (const v of candidates) {
     if (typeof v === 'number' && Number.isFinite(v)) return v;
+    if (typeof v === 'string') {
+      const cleaned = v.trim().replace(',', '.');
+      if (cleaned !== '') {
+        const parsed = Number(cleaned);
+        if (Number.isFinite(parsed)) return parsed;
+      }
+    }
   }
   return null;
 }
@@ -17,70 +24,123 @@ export function clampBarWidth(percent) {
   return Math.max(0, Math.min(100, percent));
 }
 
+function unwrapObj(val) {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
+  if (val.data && typeof val.data === 'object' && !Array.isArray(val.data)) return val.data;
+  return val;
+}
+
 export function computeDailyAdequacy(dailySummary, dailyTargets, planTargets = {}, preference = null) {
-  const totals = dailySummary?.totals || dailySummary?.consumed || dailySummary || {};
-  const summaryTargets = dailySummary?.targets || {};
+  const summaryObj = unwrapObj(dailySummary);
+  const targetsObj = unwrapObj(dailyTargets);
+  const nestedTargetsObj = unwrapObj(targetsObj?.targets);
+  const planObj = unwrapObj(planTargets);
+  const prefObj = unwrapObj(preference);
+
+  const totals = unwrapObj(summaryObj?.totals || summaryObj?.consumed || summaryObj);
+  const summaryTargets = unwrapObj(summaryObj?.targets);
+
+  const prefSugar = pickNum(prefObj?.sugarLimitG, prefObj?.sugar_limit_g);
+  const prefSodium = pickNum(prefObj?.sodiumLimitMg, prefObj?.sodium_limit_mg);
 
   const targets = {
     energy: pickNum(
-      dailyTargets?.caloriesKcal,
-      dailyTargets?.energyKcal,
-      dailyTargets?.calories,
+      targetsObj?.caloriesKcal,
+      targetsObj?.daily_calories_kcal,
+      targetsObj?.calories_kcal,
+      targetsObj?.energyKcal,
+      targetsObj?.energy_kcal,
+      targetsObj?.calories,
+      nestedTargetsObj?.caloriesKcal,
+      nestedTargetsObj?.daily_calories_kcal,
+      nestedTargetsObj?.calories_kcal,
       summaryTargets?.caloriesKcal,
+      summaryTargets?.daily_calories_kcal,
+      summaryTargets?.calories_kcal,
       summaryTargets?.energyKcal,
-      planTargets?.caloriesKcal,
-      planTargets?.daily_calories_kcal,
-      planTargets?.calories,
+      summaryTargets?.calories,
+      planObj?.caloriesKcal,
+      planObj?.daily_calories_kcal,
+      planObj?.calories_kcal,
+      planObj?.energyKcal,
+      planObj?.calories,
     ),
     protein: pickNum(
-      dailyTargets?.proteinG,
-      dailyTargets?.protein,
+      targetsObj?.proteinG,
+      targetsObj?.protein_g,
+      targetsObj?.protein,
+      nestedTargetsObj?.proteinG,
+      nestedTargetsObj?.protein_g,
       summaryTargets?.proteinG,
-      planTargets?.proteinG,
-      planTargets?.protein_g,
+      summaryTargets?.protein_g,
+      planObj?.proteinG,
+      planObj?.protein_g,
+      planObj?.protein,
     ),
     carbs: pickNum(
-      dailyTargets?.carbsG,
-      dailyTargets?.carbohydratesG,
-      dailyTargets?.carbs,
+      targetsObj?.carbsG,
+      targetsObj?.carbs_g,
+      targetsObj?.carbohydratesG,
+      targetsObj?.carbohydrates_g,
+      targetsObj?.carbs,
+      nestedTargetsObj?.carbsG,
+      nestedTargetsObj?.carbs_g,
       summaryTargets?.carbsG,
-      planTargets?.carbsG,
-      planTargets?.carbs_g,
+      summaryTargets?.carbs_g,
+      planObj?.carbsG,
+      planObj?.carbs_g,
+      planObj?.carbohydratesG,
+      planObj?.carbs,
     ),
     fat: pickNum(
-      dailyTargets?.fatG,
-      dailyTargets?.fat,
+      targetsObj?.fatG,
+      targetsObj?.fat_g,
+      targetsObj?.fat,
+      nestedTargetsObj?.fatG,
+      nestedTargetsObj?.fat_g,
       summaryTargets?.fatG,
-      planTargets?.fatG,
-      planTargets?.fat_g,
+      summaryTargets?.fat_g,
+      planObj?.fatG,
+      planObj?.fat_g,
+      planObj?.fat,
     ),
     sugar: pickNum(
-      dailyTargets?.sugarLimitG,
-      dailyTargets?.sugarG,
+      targetsObj?.sugarLimitG,
+      targetsObj?.sugar_limit_g,
+      targetsObj?.max_sugar_g,
+      targetsObj?.sugarG,
+      targetsObj?.sugar_g,
       summaryTargets?.sugarLimitG,
-      planTargets?.sugarLimitG,
-      planTargets?.sugar_limit_g,
-      preference?.sugarLimitG != null ? preference.sugarLimitG * 3 : null,
+      summaryTargets?.sugar_limit_g,
+      planObj?.sugarLimitG,
+      planObj?.sugar_limit_g,
+      planObj?.max_sugar_g,
+      prefSugar != null ? prefSugar * 3 : null,
       50,
     ),
     sodium: pickNum(
-      dailyTargets?.sodiumLimitMg,
-      dailyTargets?.sodiumMg,
+      targetsObj?.sodiumLimitMg,
+      targetsObj?.sodium_limit_mg,
+      targetsObj?.max_sodium_mg,
+      targetsObj?.sodiumMg,
+      targetsObj?.sodium_mg,
       summaryTargets?.sodiumLimitMg,
-      planTargets?.sodiumLimitMg,
-      planTargets?.sodium_limit_mg,
-      preference?.sodiumLimitMg != null ? preference.sodiumLimitMg * 4 : null,
+      summaryTargets?.sodium_limit_mg,
+      planObj?.sodiumLimitMg,
+      planObj?.sodium_limit_mg,
+      planObj?.max_sodium_mg,
+      prefSodium != null ? prefSodium * 4 : null,
       2000,
     ),
   };
 
   const consumed = {
-    energy: pickNum(totals?.caloriesKcal, totals?.energyKcal, totals?.calories),
-    protein: pickNum(totals?.proteinG, totals?.protein),
-    carbs: pickNum(totals?.carbsG, totals?.carbohydratesG, totals?.carbs),
-    fat: pickNum(totals?.fatG, totals?.fat),
-    sugar: pickNum(totals?.sugarG, totals?.sugar),
-    sodium: pickNum(totals?.sodiumMg, totals?.sodium),
+    energy: pickNum(totals?.caloriesKcal, totals?.calories_kcal, totals?.energyKcal, totals?.energy_kcal, totals?.calories),
+    protein: pickNum(totals?.proteinG, totals?.protein_g, totals?.protein),
+    carbs: pickNum(totals?.carbsG, totals?.carbs_g, totals?.carbohydratesG, totals?.carbohydrates_g, totals?.carbs),
+    fat: pickNum(totals?.fatG, totals?.fat_g, totals?.fat),
+    sugar: pickNum(totals?.sugarG, totals?.sugar_g, totals?.sugar),
+    sodium: pickNum(totals?.sodiumMg, totals?.sodium_mg, totals?.sodium),
   };
 
   const percents = {
@@ -92,7 +152,7 @@ export function computeDailyAdequacy(dailySummary, dailyTargets, planTargets = {
     sodium: calcPercent(consumed.sodium, targets.sodium),
   };
 
-  const incompleteCount = dailySummary?.incompleteCount ?? 0;
+  const incompleteCount = pickNum(summaryObj?.incompleteCount, summaryObj?.incomplete_count) ?? 0;
   const hasNullNutrient = Object.values(consumed).some((v) => v == null);
   const hasIncompleteData = incompleteCount > 0 || (Boolean(dailySummary) && hasNullNutrient);
 
@@ -103,6 +163,79 @@ export function computeDailyAdequacy(dailySummary, dailyTargets, planTargets = {
     incompleteCount,
     hasNullNutrient,
     hasIncompleteData,
+  };
+}
+
+function localDayKey(dt) {
+  if (!dt || !Number.isFinite(dt.getTime())) return '';
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+export function summarizeTodayMonitoringMeals(entries, now = new Date()) {
+  if (!Array.isArray(entries) || entries.length === 0) return null;
+  const todayKey = localDayKey(now);
+  if (!todayKey) return null;
+
+  let mealCount = 0;
+  let incompleteCount = 0;
+  let kcalSum = 0;
+  let hasKcal = false;
+  let proteinSum = 0;
+  let hasProtein = false;
+  let carbsSum = 0;
+  let hasCarbs = false;
+  let fatSum = 0;
+  let hasFat = false;
+
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry.recorded_at ? new Date(entry.recorded_at) : null;
+    if (!rec || localDayKey(rec) !== todayKey) continue;
+    const meals = Array.isArray(entry.meal_logs) ? entry.meal_logs : [];
+    for (const meal of meals) {
+      if (!meal) continue;
+      mealCount += 1;
+      if (typeof meal === 'string') {
+        incompleteCount += 1;
+        continue;
+      }
+      if (typeof meal !== 'object') continue;
+      const kcal = pickNum(meal.calories_kcal, meal.caloriesKcal, meal.calories);
+      const prot = pickNum(meal.protein_g, meal.proteinG, meal.protein);
+      const carb = pickNum(meal.carbs_g, meal.carbsG, meal.carbs);
+      const fat = pickNum(meal.fat_g, meal.fatG, meal.fat);
+      if (kcal != null) {
+        kcalSum += kcal;
+        hasKcal = true;
+      } else {
+        incompleteCount += 1;
+      }
+      if (prot != null) {
+        proteinSum += prot;
+        hasProtein = true;
+      }
+      if (carb != null) {
+        carbsSum += carb;
+        hasCarbs = true;
+      }
+      if (fat != null) {
+        fatSum += fat;
+        hasFat = true;
+      }
+    }
+  }
+
+  if (mealCount === 0) return null;
+  return {
+    date: todayKey,
+    mealCount,
+    incompleteCount,
+    totals: {
+      caloriesKcal: hasKcal ? Math.round(kcalSum) : null,
+      proteinG: hasProtein ? Math.round(proteinSum * 10) / 10 : null,
+      carbsG: hasCarbs ? Math.round(carbsSum * 10) / 10 : null,
+      fatG: hasFat ? Math.round(fatSum * 10) / 10 : null,
+    },
   };
 }
 

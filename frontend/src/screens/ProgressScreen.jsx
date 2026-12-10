@@ -31,6 +31,7 @@ import {
   DataState,
   Page,
 } from './screenHelpers';
+import { pickNum, summarizeTodayMonitoringMeals } from '../services/nutritionHelpers';
 
 const TODAY_MODES = [
   {
@@ -349,8 +350,8 @@ export function ProgressScreen({ navigation, route }) {
         if (nt) {
           setNutritionBrief((prev) => ({
             ...prev,
-            targetKcal: nt.daily_calories_kcal ?? nt.calories_kcal ?? nt.caloriesKcal ?? null,
-            targetProtein: nt.protein_g ?? nt.proteinG ?? null,
+            targetKcal: pickNum(nt.daily_calories_kcal, nt.calories_kcal, nt.caloriesKcal, nt.calories),
+            targetProtein: pickNum(nt.protein_g, nt.proteinG, nt.protein),
           }));
         }
       })
@@ -363,8 +364,8 @@ export function ProgressScreen({ navigation, route }) {
       ?.then((sum) => {
         if (!alive || !sum) return;
         const totals = sum.totals || sum.consumed || sum;
-        const kcal = totals?.caloriesKcal ?? totals?.energyKcal ?? totals?.calories ?? null;
-        const prot = totals?.proteinG ?? totals?.protein ?? null;
+        const kcal = pickNum(totals?.caloriesKcal, totals?.calories_kcal, totals?.energyKcal, totals?.calories);
+        const prot = pickNum(totals?.proteinG, totals?.protein_g, totals?.protein);
         if (kcal != null || prot != null) {
           setNutritionBrief((prev) => ({
             ...prev,
@@ -581,6 +582,11 @@ export function ProgressScreen({ navigation, route }) {
           : { label: 'Belum tercatat', variant: 'suggested' };
 
   const waterPct = Math.min(100, Math.round((waterGlasses / 8) * 100));
+  const localTodayMeals = summarizeTodayMonitoringMeals(items);
+  const effectiveConsumedKcal =
+    nutritionBrief?.consumedKcal ?? localTodayMeals?.totals?.caloriesKcal ?? null;
+  const effectiveTargetKcal = nutritionBrief?.targetKcal ?? null;
+  const effectiveTargetProtein = nutritionBrief?.targetProtein ?? null;
 
   return (
     <Page navigation={navigation} route={{ name: 'Progress' }} title="Perkembangan">
@@ -782,12 +788,11 @@ export function ProgressScreen({ navigation, route }) {
               <Text style={[styles.label, { marginTop: 0 }]}>
                 Konsumsi makanan (AmbatuNourish)
               </Text>
-              {nutritionBrief &&
-              (nutritionBrief.consumedKcal != null || nutritionBrief.targetKcal != null) ? (
+              {effectiveConsumedKcal != null || effectiveTargetKcal != null ? (
                 <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>
-                  {nutritionBrief.consumedKcal != null
-                    ? `Tercatat ${nutritionBrief.consumedKcal} / ${nutritionBrief.targetKcal ?? '—'} kkal`
-                    : `Target harian ${nutritionBrief.targetKcal} kkal${nutritionBrief.targetProtein != null ? ` · Protein ${nutritionBrief.targetProtein} g` : ''}`}
+                  {effectiveConsumedKcal != null
+                    ? `Tercatat ${effectiveConsumedKcal} / ${effectiveTargetKcal ?? '—'} kkal`
+                    : `Target harian ${effectiveTargetKcal} kkal${effectiveTargetProtein != null ? ` · Protein ${effectiveTargetProtein} g` : ''}`}
                 </Text>
               ) : null}
             </View>

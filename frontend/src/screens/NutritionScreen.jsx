@@ -11,7 +11,6 @@ import {
   NutritionCategoryVisual,
   PrimaryButton,
   ProviderAttribution,
-  SafetyNotice,
   SecondaryButton,
   ServiceStatusNotice,
   StatusBadge,
@@ -22,7 +21,7 @@ import {
   formatIndonesianDate,
   uiStyles as styles,
 } from '../components/UI';
-import { DataState, Page, getError, humanizeSpecialty } from './screenHelpers';
+import { DataState, Page, getError } from './screenHelpers';
 import {
   clampBarWidth,
   computeDailyAdequacy,
@@ -34,6 +33,7 @@ import {
   mapSuitabilityBadge,
   mapTargetSourceLabel,
   pickNum,
+  summarizeTodayMonitoringMeals,
 } from '../services/nutritionHelpers';
 
 const NUTRITION_RECOMMENDATION_PRESETS = [
@@ -62,7 +62,6 @@ export function NutritionScreen({ navigation, route }) {
   const [dailyTargets, setDailyTargets] = useState(null);
   const [dailySummary, setDailySummary] = useState(null);
   const [preference, setPreference] = useState(null);
-  const [bookingOffer, setBookingOffer] = useState(null);
 
   const [editingPref, setEditingPref] = useState(false);
   const [sugarInput, setSugarInput] = useState('');
@@ -147,18 +146,23 @@ export function NutritionScreen({ navigation, route }) {
     setUsingIntegrationMode(true);
     setLinked(false);
     try {
-      const plansRes = await ApiService.plans?.list?.();
+      const [plansSettled, monSettled] = await Promise.allSettled([
+        ApiService.plans?.list?.() || Promise.resolve(null),
+        ApiService.monitoring?.list?.(30, 0) || Promise.resolve(null),
+      ]);
+
+      const plansRes = plansSettled.status === 'fulfilled' ? plansSettled.value : null;
       const plansList = Array.isArray(plansRes?.items) ? plansRes.items : [];
       const activePlan =
         plansList.find((p) => p?.status === 'active') || plansList[0] || null;
       const t = activePlan?.nutrition?.targets || null;
       if (activePlan) {
-        const kcal = t?.daily_calories_kcal ?? t?.calories_kcal ?? t?.caloriesKcal ?? null;
-        const prot = t?.protein_g ?? t?.proteinG ?? null;
-        const carb = t?.carbs_g ?? t?.carbsG ?? null;
-        const fat = t?.fat_g ?? t?.fatG ?? null;
-        const sugarLim = t?.sugar_limit_g ?? t?.max_sugar_g ?? t?.sugarLimitG ?? null;
-        const sodiumLim = t?.sodium_limit_mg ?? t?.max_sodium_mg ?? t?.sodiumLimitMg ?? null;
+        const kcal = pickNum(t?.daily_calories_kcal, t?.calories_kcal, t?.caloriesKcal, t?.calories);
+        const prot = pickNum(t?.protein_g, t?.proteinG, t?.protein);
+        const carb = pickNum(t?.carbs_g, t?.carbsG, t?.carbohydrates_g, t?.carbohydratesG, t?.carbs);
+        const fat = pickNum(t?.fat_g, t?.fatG, t?.fat);
+        const sugarLim = pickNum(t?.sugar_limit_g, t?.max_sugar_g, t?.sugarLimitG);
+        const sodiumLim = pickNum(t?.sodium_limit_mg, t?.max_sodium_mg, t?.sodiumLimitMg);
         setPlan({
           sourceName: 'Rencana Gizi AmbatuFit',
           version: activePlan.version || 1,
@@ -172,27 +176,46 @@ export function NutritionScreen({ navigation, route }) {
               }
             : {},
         });
-        if (t) {
-          setDailyTargets({
-            source: 'NUTRITION_PLAN',
-            caloriesKcal: kcal,
-            proteinG: prot,
-            carbsG: carb,
-            fatG: fat,
-            sugarLimitG: sugarLim,
-            sodiumLimitMg: sodiumLim,
-          });
-        }
-        if (activePlan.safety_level && activePlan.safety_level !== 'none') {
-          setBookingOffer({
-            recommended: true,
-            safetyLevel: activePlan.safety_level,
-            safetyNotes: activePlan.safety_notes || [],
-          });
-        }
+        setDailyTargets({
+          source: 'NUTRITION_PLAN',
+          caloriesKcal: kcal ?? 2000,
+          proteinG: prot ?? 60,
+          carbsG: carb ?? 275,
+          fatG: fat ?? 65,
+          sugarLimitG: sugarLim ?? 50,
+          sodiumLimitMg: sodiumLim ?? 2000,
+        });
+      } else {
+        setDailyTargets({
+          source: 'DEFAULT',
+          caloriesKcal: 2000,
+          proteinG: 60,
+          carbsG: 275,
+          fatG: 65,
+          sugarLimitG: 50,
+          sodiumLimitMg: 2000,
+        });
+      }
+
+      const monRes = monSettled.status === 'fulfilled' ? monSettled.value : null;
+      const monItems = Array.isArray(monRes?.items) ? monRes.items : Array.isArray(monRes) ? monRes : [];
+      const localSummary = summarizeTodayMonitoringMeals(monItems);
+      if (localSummary) {
+        setDailySummary(localSummary);
       }
     } catch {
-      // Keep graceful empty targets if no plan exists yet
+      // Keep graceful default targets if no plan exists yet
+      setDailyTargets((prev) =>
+        prev || {
+          source: 'DEFAULT',
+          caloriesKcal: 2000,
+          proteinG: 60,
+          carbsG: 275,
+          fatG: 65,
+          sugarLimitG: 50,
+          sodiumLimitMg: 2000,
+        },
+      );
     }
     await loadIntegrationProducts(query);
   };
@@ -261,16 +284,15 @@ export function NutritionScreen({ navigation, route }) {
     let skipRecs = false;
     try {
       const today = todayJakartaISO();
-      const [linkRes, planRes, targetsRes, summaryRes, prefRes, offerRes] = await Promise.allSettled([
+      const [linkRes, planRes, targetsRes, summaryRes, prefRes] = await Promise.allSettled([
         ApiService.nourish.linkStatus(),
         ApiService.nourish.nutritionPlan(),
         ApiService.nourish.dailyTargets(),
         ApiService.nourish.dailySummary(today, 'Asia/Jakarta'),
         ApiService.nourish.preferences(),
-        ApiService.nourish.bookingOffer(),
       ]);
 
-      const allRejected = [linkRes, planRes, targetsRes, summaryRes, prefRes, offerRes].every(
+      const allRejected = [linkRes, planRes, targetsRes, summaryRes, prefRes].every(
         (r) => r.status === 'rejected',
       );
       if (allRejected) {
@@ -286,9 +308,57 @@ export function NutritionScreen({ navigation, route }) {
       }
 
       if (linkRes.status === 'fulfilled') setLinked(Boolean(linkRes.value?.linked));
-      if (planRes.status === 'fulfilled') setPlan(planRes.value || null);
-      if (targetsRes.status === 'fulfilled') setDailyTargets(targetsRes.value || null);
-      if (summaryRes.status === 'fulfilled') setDailySummary(summaryRes.value || null);
+      const resolvedPlan = planRes.status === 'fulfilled' ? planRes.value || null : null;
+      const resolvedTargets = targetsRes.status === 'fulfilled' ? targetsRes.value || null : null;
+      const resolvedSummary = summaryRes.status === 'fulfilled' ? summaryRes.value || null : null;
+
+      if (planRes.status === 'fulfilled') setPlan(resolvedPlan);
+      if (targetsRes.status === 'fulfilled') setDailyTargets(resolvedTargets);
+      if (summaryRes.status === 'fulfilled') setDailySummary(resolvedSummary);
+
+      const hasAnyTarget =
+        pickNum(
+          resolvedTargets?.caloriesKcal,
+          resolvedTargets?.daily_calories_kcal,
+          resolvedTargets?.calories_kcal,
+          resolvedTargets?.energyKcal,
+          resolvedTargets?.calories,
+          resolvedPlan?.targets?.caloriesKcal,
+          resolvedPlan?.targets?.daily_calories_kcal,
+        ) != null;
+
+      if (!hasAnyTarget && ApiService.plans?.list) {
+        try {
+          const plansRes = await ApiService.plans.list();
+          const plansList = Array.isArray(plansRes?.items) ? plansRes.items : [];
+          const activePlan = plansList.find((p) => p?.status === 'active') || plansList[0] || null;
+          const t = activePlan?.nutrition?.targets || null;
+          if (t) {
+            setDailyTargets({
+              source: 'NUTRITION_PLAN',
+              caloriesKcal: pickNum(t.daily_calories_kcal, t.calories_kcal, t.caloriesKcal, t.calories),
+              proteinG: pickNum(t.protein_g, t.proteinG, t.protein),
+              carbsG: pickNum(t.carbs_g, t.carbsG, t.carbohydrates_g, t.carbs),
+              fatG: pickNum(t.fat_g, t.fatG, t.fat),
+              sugarLimitG: pickNum(t.sugar_limit_g, t.max_sugar_g, t.sugarLimitG),
+              sodiumLimitMg: pickNum(t.sodium_limit_mg, t.max_sodium_mg, t.sodiumLimitMg),
+            });
+          }
+        } catch {
+          // Ignore fallback errors
+        }
+      }
+
+      if (!resolvedSummary && ApiService.monitoring?.list) {
+        try {
+          const monRes = await ApiService.monitoring.list(30, 0);
+          const monItems = Array.isArray(monRes?.items) ? monRes.items : Array.isArray(monRes) ? monRes : [];
+          const localSummary = summarizeTodayMonitoringMeals(monItems);
+          if (localSummary) setDailySummary(localSummary);
+        } catch {
+          // Ignore fallback errors
+        }
+      }
       if (prefRes.status === 'fulfilled') {
         const rawPref = Array.isArray(prefRes.value) ? prefRes.value[0] || null : prefRes.value;
         setPreference(rawPref);
@@ -300,7 +370,6 @@ export function NutritionScreen({ navigation, route }) {
           );
         }
       }
-      if (offerRes.status === 'fulfilled') setBookingOffer(offerRes.value || null);
     } catch (e) {
       skipRecs = true;
       setError(getError(e));
@@ -398,72 +467,6 @@ export function NutritionScreen({ navigation, route }) {
   const { consumed, targets, percents, incompleteCount, hasIncompleteData } = adequacy;
   const targetSourceBadge = mapTargetSourceLabel(dailyTargets?.source, linked);
 
-  const safetyLevel = String(bookingOffer?.safetyLevel || '').toLowerCase();
-  const isUrgent = safetyLevel === 'urgent';
-  const safetyNotesText = Array.isArray(bookingOffer?.safetyNotes)
-    ? bookingOffer.safetyNotes.join(' ')
-    : bookingOffer?.safetyNotes || '';
-  const showBookingOffer =
-    Boolean(bookingOffer?.recommended) || isUrgent || safetyLevel === 'review_recommended';
-
-  const renderSafetyAndProfessionals = () =>
-    showBookingOffer ? (
-      <Card compact style={{ gap: 10 }}>
-        <SafetyNotice
-          level={isUrgent ? 'urgent' : 'review_recommended'}
-          title={isUrgent ? 'Perlu Bantuan Medis Segera' : 'Perlu Peninjauan Tenaga Kesehatan'}
-          message={
-            safetyNotesText ||
-            (isUrgent
-              ? 'Segera cari bantuan medis di layanan kesehatan terdekat.'
-              : 'Kondisi gizi Anda disarankan ditinjau bersama dokter atau ahli gizi.')
-          }
-        />
-        {Array.isArray(bookingOffer?.professionals) && bookingOffer.professionals.length > 0 && (
-          <View style={{ gap: 8 }}>
-            <TechnicalLabel>
-              {isUrgent ? 'Konsultasi Lanjutan' : 'Ahli Gizi yang Direkomendasikan'}
-            </TechnicalLabel>
-            {bookingOffer.professionals.map((pro, idx) => (
-              <Pressable
-                key={pro.id || idx}
-                accessibilityRole="button"
-                onPress={() =>
-                  pro.id
-                    ? navigation.navigate(ROUTES.ProfessionalDetail, {
-                        professional_id: pro.id,
-                      })
-                    : navigation.navigate(ROUTES.Professionals, {
-                        specialty: 'dietitian',
-                      })
-                }
-                style={{
-                  padding: 12,
-                  borderRadius: tokens.radius.sm,
-                  borderWidth: 1,
-                  borderColor: tokens.color.border,
-                  backgroundColor: tokens.color.surface,
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16 }]}>
-                    {pro.display_name || pro.name || 'Ahli Gizi'}
-                  </Text>
-                  <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                    {pro.specialty ? humanizeSpecialty(pro.specialty) : 'Konsultasi Gizi'}
-                  </Text>
-                </View>
-                <Text style={{ fontSize: 18, color: tokens.color.accent }}>›</Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-      </Card>
-    ) : null;
-
   return (
     <Page
       navigation={navigation}
@@ -504,9 +507,6 @@ export function NutritionScreen({ navigation, route }) {
                   </Text>
                 </View>
               )}
-
-              {/* Peringatan Urgent SELALU paling atas sebelum rekomendasi/CTA lainnya */}
-              {isUrgent && renderSafetyAndProfessionals()}
 
               {linked === false && !usingIntegrationMode && (
                 <View
@@ -707,9 +707,6 @@ export function NutritionScreen({ navigation, route }) {
                   )}
                 </View>
               </View>
-
-              {/* Peringatan Review Recommended di bawah Ringkasan Harian */}
-              {!isUrgent && renderSafetyAndProfessionals()}
 
               {plan?.targets ? (
                 <AccordionSection
