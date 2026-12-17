@@ -62,6 +62,23 @@ def health():
     return {'status': 'healthy', 'service': 'ambatufit-integration'}
 
 
+@app.get('/integration/v1')
+@app.get('/integration/v1/')
+def integration_index():
+    return {
+        'status': 'healthy',
+        'service': 'ambatufit-integration',
+        'version': '1.0.0',
+        'providers': ['ambatunoutrish', 'ambatumove'],
+        'endpoints': {
+            'status': '/api/integration/v1/status',
+            'nutrition_foods': '/api/integration/v1/nutrition/foods?query=susu',
+            'fitness_gyms': '/api/integration/v1/fitness/gyms?city=Bandung',
+        },
+        'auth': 'Bearer JWT atau header X-Service-Token',
+    }
+
+
 @app.get('/integration/v1/status', response_model=dict[str, ProviderStatus], dependencies=[Depends(authorize)])
 async def get_status():
     nutrition, gym = await asyncio.gather(noutrish_adapter.get_foods(), ambatumove_adapter.get_gyms())
