@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 import httpx
 from sqlalchemy.orm import Session
 
-from app.config import settings
+from app.config import RULES_DIR, settings
 from app.db import MedicationMatchCache
 from app.schemas.health import EvidenceEntry, MLAssessmentInfo
 from app.schemas.medication import (
@@ -830,6 +830,71 @@ class AIClient:
             safety_level=safety_level,
         )
 
+    _stb_disease_catalog_cache: Optional[List[Dict[str, Any]]] = None
+
+    def _load_stb_disease_catalog(self) -> List[Dict[str, Any]]:
+        if self._stb_disease_catalog_cache is not None:
+            return self._stb_disease_catalog_cache
+        path = RULES_DIR / "disease_catalog.json"
+        if not path.exists():
+            self._stb_disease_catalog_cache = []
+            return self._stb_disease_catalog_cache
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self._stb_disease_catalog_cache = data if isinstance(data, list) else []
+        except Exception:
+            self._stb_disease_catalog_cache = []
+        return self._stb_disease_catalog_cache
+
+    def _search_stb_diseases(self, query: str, limit: int = 10, offset: int = 0) -> Dict[str, Any]:
+        catalog = self._load_stb_disease_catalog()
+        q = (query or "").strip().lower()
+        if not q:
+            total = len(catalog)
+            return {"items": catalog[offset : offset + limit], "total": total}
+        tokens = [t for t in re.split(r"[\s,;/()-]+", q) if t]
+        scored: List[tuple[float, Dict[str, Any]]] = []
+        for rec in catalog:
+            name_id = str(rec.get("indonesian_name") or "").lower()
+            canon = str(rec.get("canonical_name") or "").lower()
+            name_en = str(rec.get("english_name") or "").lower()
+            icd = str(rec.get("icd_code") or "").lower()
+            aliases = [str(a) for a in (rec.get("synonyms") or []) + (rec.get("lay_terms") or [])]
+            aliases_lower = [a.lower() for a in aliases]
+            desc = str(rec.get("short_description") or "").lower()
+            symptoms = str(rec.get("symptoms") or "").lower()
+            score = 0.0
+            matched_aliases: List[str] = []
+            if q == icd or q == name_id or q == canon or q == name_en:
+                score += 10.0
+            elif q in name_id or q in canon or q in name_en or (icd and q in icd):
+                score += 6.0
+            for orig, low in zip(aliases, aliases_lower):
+                if q in low:
+                    score += 5.0
+                    matched_aliases.append(orig)
+            if q in desc or q in symptoms:
+                score += 2.0
+            if score == 0.0 and len(tokens) > 1:
+                haystack = " ".join([name_id, canon, name_en, icd, " ".join(aliases_lower), desc, symptoms])
+                hits = sum(1 for t in tokens if t in haystack)
+                if hits:
+                    score += hits * 1.5
+            if score > 0.0:
+                item = dict(rec)
+                item["matched_aliases"] = matched_aliases[:5]
+                item["relevance_score"] = round(score, 2)
+                scored.append((score, item))
+        scored.sort(key=lambda pair: (-pair[0], str(pair[1].get("indonesian_name") or pair[1].get("canonical_name") or "")))
+        items = [it for _, it in scored]
+        return {"items": items[offset : offset + limit], "total": len(items)}
+
+    def _get_stb_disease(self, disease_id: str) -> Optional[Dict[str, Any]]:
+        for rec in self._load_stb_disease_catalog():
+            if str(rec.get("id") or "") == disease_id:
+                return dict(rec)
+        return None
+
     async def search_diseases(self, query: str, limit: int = 10, offset: int = 0) -> Dict[str, Any]:
         base = self._service_base()
         if base and settings.APP_ENV != "test":
@@ -849,7 +914,7 @@ class AIClient:
 
             return HybridRAGRetriever().search_diseases(query, limit=limit, offset=offset)
         except ImportError:
-            return {"items": [], "total": 0}
+            return self._search_stb_diseases(query, limit=limit, offset=offset)
 
     async def get_disease(self, disease_id: str) -> Optional[Dict[str, Any]]:
         base = self._service_base()
@@ -871,7 +936,7 @@ class AIClient:
 
             return RAGStore().get_disease(disease_id)
         except ImportError:
-            return None
+            return self._get_stb_disease(disease_id)
 
     async def search_knowledge_medications(
         self, query: str, limit: int = 10, offset: int = 0
