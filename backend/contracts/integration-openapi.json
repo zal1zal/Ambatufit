@@ -22,6 +22,38 @@
         }
       }
     },
+    "/integration/v1/": {
+      "get": {
+        "summary": "Integration Index",
+        "operationId": "integration_index_integration_v1__get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integration/v1": {
+      "get": {
+        "summary": "Integration Index",
+        "operationId": "integration_index_integration_v1_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/integration/v1/status": {
       "get": {
         "summary": "Get Status",

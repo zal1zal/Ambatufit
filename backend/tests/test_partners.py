@@ -70,10 +70,11 @@ def test_b15_partner_key_authorization_and_scopes(client):
         == 401
     )
 
-    # Partner cannot access private patient profile routes
+    # Unauthenticated or invalid X-API-Key cannot access private patient profile routes
+    assert client.get("/api/v1/profile").status_code == 401
     unauth_profile = client.get(
         "/api/v1/profile",
-        headers={"X-API-Key": "noutrish-sec-key-123"},
+        headers={"X-API-Key": "invalid-key-xyz"},
     )
     assert unauth_profile.status_code == 401
 

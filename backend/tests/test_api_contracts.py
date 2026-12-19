@@ -9,7 +9,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 def test_b19_openapi_contract_generation():
     schema = app.openapi()
-    assert schema["info"]["title"] == "AmbatuFit STB Microservice"
+    assert schema["info"]["title"] == "AmbatuFit API"
     for path in (
         "/health",
         "/api/v1/health",

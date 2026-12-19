@@ -1,10 +1,20 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "AmbatuFit STB Microservice",
-    "description": "API backend untuk **AmbatuFit** (penilaian awal gejala berbasis AI & *red-flag screening*, rencana kesehatan personal berbasis profil/kesibukan & BMR-TDEE, pemantauan perkembangan harian *closed-loop*, informasi keamanan obat OTC & cek barcode/NIE BPOM, konsultasi profesional berbasis *consent*, serta integrasi dua arah lintas aplikasi mitra).\n\n### Cara Mencoba di Halaman Ini\n\n1. Jalankan `POST /api/v1/auth/register` atau `POST /api/v1/auth/login` lalu salin nilai `access_token` dari respons.\n2. Klik tombol **Authorize** di kanan atas, tempel token pada `HTTPBearer` (untuk endpoint pengguna/profesional) atau masukkan API key pada `APIKeyHeader` (`X-API-Key`, untuk endpoint `/api/v1/partner/*`), lalu klik **Authorize**.\n3. Semua endpoint yang sesuai peran sekarang bisa langsung dicoba lewat tombol **Try it out**.\n\n### Ringkasan Akses & Integrasi\n\n- **Autentikasi Mandiri & Profil Personal**: Daftar, masuk, serta pengelolaan data personal (usia, tinggi/berat & IMT, alergi, kota, jam sibuk, waktu olahraga, jam tidur, dan catatan personal) berjalan langsung di Core API AmbatuFit (`Authorization: Bearer <access_token>`).\n- **AmbatuNourish (`https://stb.stei.fun/api/v1` — Terhubung Live)**: Layanan integrasi AmbatuFit (`/integration/v1/nutrition/foods`) melakukan autentikasi akun integrasi server-to-server (`POST /auth/login` → cache `Bearer <token>`) untuk menarik katalog produk & fakta gizi per 100g (`GET /products` + fallback *discovery* Open Food Facts) guna menyusun rencana makan personal & peringatan alergi — tanpa mengekspos kredensial mitra ke sisi mobile dan tanpa mengirim data keluhan medis ke mitra. Sebaliknya, AmbatuNourish juga dapat menautkan akun pengguna ke AmbatuFit untuk menarik target gizi, memantau konsumsi, dan menawarkan booking ahli gizi.\n- **AmbatuMove (`https://nizdri.stei.fun/api/v1` — Terhubung Live)**: Layanan integrasi (`/integration/v1/fitness/gyms`) menarik direktori & koordinat lokasi gym (`GET /gyms` berbasis kota maupun GPS `latitude`/`longitude`/`radius_km` terdekat) untuk peta fasilitas kebugaran dan jadwal olahraga aman (otomatis ditunda bila *safety gate* mendeteksi cedera/tanda bahaya).\n- **Partner API AmbatuFit (`/api/v1/partner/*`)**: Menyediakan direktori dokter & ahli gizi, slot jadwal, pemesanan konsultasi atas nama pengguna mitra, rekomendasi aktivitas fisik ber-*safety gate*, serta *injury check* menggunakan header `X-API-Key`.\n- **Konsultasi & Ringkasan Pra-Konsultasi**: Slot & reservasi mendukung jadwal eksternal (Cal.com) dengan fallback internal, sedangkan `GET /api/v1/professional/bookings/{id}/shared-assessment` tetap dikelola internal dan hanya dapat dibuka profesional dengan *consent* aktif.\n- **AI Ringan Ramah STB, Obat OTC & Barcode**: Tanya Asisten (dengan pembatas topik ketat), Cek Gejala, Rencana Personal, Pencocokan Obat OTC (`obat_bebas` & `obat_bebas_terbatas`), serta `GET /api/v1/medications/barcode-lookup` (OpenFacts + GS1 + NIE BPOM) diproses melewati *deterministic safety gate* lebih dulu dengan cache SQLite yang hemat resource STB.\n- **Format Error Standar**: `{ \"error\": { \"code\": \"<KODE_ERROR>\", \"message\": \"<pesan>\", \"request_id\": \"req-...\" } }`.",
+    "title": "AmbatuFit API",
+    "description": "API backend untuk **AmbatuFit** (penilaian awal gejala berbasis AI & *red-flag safety gate*, rencana kesehatan personal berbasis profil/BMR-TDEE, pemantauan perkembangan harian *closed-loop*, informasi keamanan obat OTC & cek barcode/NIE BPOM, konsultasi profesional berbasis *consent*, serta integrasi dua arah lintas kelompok mitra).\n\n### Cara Mencoba di Halaman Ini\n\n1. **Untuk Mitra (`X-API-Key` tanpa login):** Klik tombol **Authorize** di kanan atas, masukkan API key kelompok Anda pada `APIKeyHeader` (`X-API-Key`), lalu klik **Authorize**. Seluruh endpoint `/api/v1/partner/*` maupun `/api/v1/plans` langsung bisa dicoba tanpa perlu login user.\n2. **Untuk Aplikasi Pengguna / Profesional (`HTTPBearer`):** Jalankan `POST /api/v1/auth/register` atau `POST /api/v1/auth/login`, salin nilai `access_token`, lalu tempel pada `HTTPBearer` di tombol **Authorize**.\n3. Semua endpoint yang sesuai peran sekarang bisa langsung dicoba lewat tombol **Try it out**.\n\n### Ringkasan Akses & Integrasi\n\n- **Autentikasi Mandiri & Privat:** Daftar dan masuk berjalan langsung di Core API AmbatuFit (`Authorization: Bearer <access_token>` dengan RBAC `user`/`professional` & *token revocation*). Kelompok mitra (**AmbatuNourish** & **AmbatuMove**) dapat mengakses API langsung melalui header `X-API-Key` tanpa login user (opsional header `X-Partner-User-Email`).\n- **Partner API AmbatuFit (`/api/v1/partner/*`):** Menyediakan `GET /partner/nutrition-plan`, direktori 6 tenaga profesional aktif (4 Dokter & 2 Ahli Gizi), 168 slot jadwal 7 hari ke depan, pemesanan konsultasi, rekomendasi aktivitas fisik ber-*safety gate*, serta *injury check*.\n- **Integrasi Mitra Live (`/api/integration/v1/*`):** Layanan integrasi (ACL + *last-known-good cache* 15 menit) terhubung live ke **AmbatuNourish** (`https://stb.stei.fun/api/v1`) dengan filter produk bergizi Indonesia & alergi, serta **AmbatuMove** (`https://nizdri.stei.fun/api/v1`) untuk direktori & peta lokasi gym berbasis kota/GPS.\n- **Format Error Standar:** `{ \"error\": { \"code\": \"<KODE_ERROR>\", \"message\": \"<pesan>\", \"request_id\": \"req-...\" } }` (`401` auth/key salah, `403` RBAC, `429` rate limit Nginx).\n\n[Panduan Ringkas & Contoh JSON (backend/API.md)](https://github.com/zal1zal/ambatufit/blob/main/backend/API.md)",
     "version": "1.0.0"
   },
+  "servers": [
+    {
+      "url": "https://ambatufit.stei.fun",
+      "description": "Production STB (HTTPS)"
+    },
+    {
+      "url": "http://127.0.0.1:8000",
+      "description": "Local Development"
+    }
+  ],
   "paths": {
     "/health": {
       "get": {
@@ -133,6 +143,32 @@
         ],
         "summary": "Get Current User Profile",
         "operationId": "get_current_user_profile_api_v1_auth_me_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -143,13 +179,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       },
       "put": {
         "tags": [
@@ -157,15 +198,41 @@
         ],
         "summary": "Update Current User Account",
         "operationId": "update_current_user_account_api_v1_auth_me_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AccountUpdateRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -188,12 +255,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/auth/change-password": {
@@ -203,15 +265,41 @@
         ],
         "summary": "Change User Password",
         "operationId": "change_user_password_api_v1_auth_change_password_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PasswordChangeRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -234,12 +322,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/auth/logout": {
@@ -249,6 +332,32 @@
         ],
         "summary": "Logout User",
         "operationId": "logout_user_api_v1_auth_logout_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -259,13 +368,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/consents/assessment-sharing": {
@@ -275,15 +389,41 @@
         ],
         "summary": "Grant Sharing Consent",
         "operationId": "grant_sharing_consent_api_v1_consents_assessment_sharing_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ConsentRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -306,12 +446,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/consents/assessment-sharing/{id}": {
@@ -324,6 +459,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -334,6 +472,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -361,6 +515,32 @@
         ],
         "summary": "Get User Profile",
         "operationId": "get_user_profile_api_v1_profile_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -371,13 +551,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       },
       "put": {
         "tags": [
@@ -385,15 +570,41 @@
         ],
         "summary": "Update User Profile",
         "operationId": "update_user_profile_api_v1_profile_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/HealthProfileDTO"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -416,12 +627,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/assessments/evidences": {
@@ -500,6 +706,27 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
           }
         ],
         "requestBody": {
@@ -544,6 +771,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -568,6 +798,22 @@
               "minimum": 0,
               "default": 0,
               "title": "Offset"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -605,6 +851,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -615,6 +864,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -649,6 +914,32 @@
         ],
         "summary": "Get Guidance",
         "operationId": "get_guidance_api_v1_guidance_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -659,13 +950,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/monitoring/entries": {
@@ -678,6 +974,27 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
           }
         ],
         "requestBody": {
@@ -722,6 +1039,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -746,6 +1066,22 @@
               "minimum": 0,
               "default": 0,
               "title": "Offset"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -804,6 +1140,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -863,6 +1202,22 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
           }
         ],
         "responses": {
@@ -899,6 +1254,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -911,6 +1269,22 @@
               "minLength": 2,
               "maxLength": 80,
               "title": "Code"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -948,6 +1322,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -958,6 +1335,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -995,6 +1388,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1005,6 +1401,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -1042,6 +1454,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1077,6 +1492,22 @@
               "minimum": 0,
               "default": 0,
               "title": "Offset"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -1114,6 +1545,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1124,6 +1558,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -1161,6 +1611,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1196,6 +1649,22 @@
               "minimum": 0,
               "default": 0,
               "title": "Offset"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -1233,6 +1702,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1243,6 +1715,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -1277,6 +1765,32 @@
         ],
         "summary": "Get Knowledge Sources",
         "operationId": "get_knowledge_sources_api_v1_knowledge_sources_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1285,13 +1799,18 @@
                 "schema": {}
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/conversations": {
@@ -1304,6 +1823,27 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
           }
         ],
         "requestBody": {
@@ -1348,6 +1888,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1372,6 +1915,22 @@
               "minimum": 0,
               "default": 0,
               "title": "Offset"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -1409,6 +1968,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1419,6 +1981,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -1454,6 +2032,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1464,6 +2045,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -1511,6 +2108,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1521,6 +2121,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -1548,6 +2164,32 @@
         ],
         "summary": "Create Plan Draft",
         "operationId": "create_plan_draft_api_v1_plans_draft_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1579,12 +2221,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/plans": {
@@ -1594,6 +2231,32 @@
         ],
         "summary": "List Plans",
         "operationId": "list_plans_api_v1_plans_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1604,13 +2267,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/plans/{id}": {
@@ -1623,6 +2291,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1633,6 +2304,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -1670,6 +2357,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1680,6 +2370,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -1717,6 +2423,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1727,6 +2436,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -1771,6 +2496,32 @@
         ],
         "summary": "Get Progress Summary",
         "operationId": "get_progress_summary_api_v1_progress_summary_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1781,13 +2532,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/professionals": {
@@ -1850,6 +2606,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1860,6 +2619,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -1888,45 +2663,47 @@
       }
     },
     "/api/v1/bookings": {
-      "get": {
-        "tags": [
-          "Consultation & Booking Context"
-        ],
-        "summary": "Get My Bookings",
-        "operationId": "get_my_bookings_api_v1_bookings_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PaginatedResponse_BookingResponse_"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      },
       "post": {
         "tags": [
           "Consultation & Booking Context"
         ],
         "summary": "Book Consultation",
         "operationId": "book_consultation_api_v1_bookings_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/BookingRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -1949,12 +2726,62 @@
               }
             }
           }
-        },
+        }
+      },
+      "get": {
+        "tags": [
+          "Consultation & Booking Context"
+        ],
+        "summary": "Get My Bookings",
+        "operationId": "get_my_bookings_api_v1_bookings_get",
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_BookingResponse_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/professional/bookings/{id}/shared-assessment": {
@@ -1967,6 +2794,9 @@
         "security": [
           {
             "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
           }
         ],
         "parameters": [
@@ -1977,6 +2807,22 @@
             "schema": {
               "type": "string",
               "title": "Id"
+            }
+          },
+          {
+            "name": "X-Partner-User-Email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Partner-User-Email"
             }
           }
         ],
@@ -2358,6 +3204,81 @@
             "APIKeyHeader": []
           }
         ]
+      }
+    },
+    "/api/v1/partner/nutrition-plan": {
+      "get": {
+        "tags": [
+          "Consultation & Booking Context"
+        ],
+        "summary": "Partner Get Active Nutrition Plan",
+        "description": "Partner-scoped nutrition plan summary authenticated via X-API-Key only\n(no end-user login required). Returns the active nutrition targets,\nsafety_level, allergies, and recommended dietitians.",
+        "operationId": "partner_get_active_nutrition_plan_api_v1_partner_nutrition_plan_get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "email",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Email"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Partner Get Active Nutrition Plan Api V1 Partner Nutrition Plan Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
