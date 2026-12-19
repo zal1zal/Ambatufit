@@ -319,12 +319,12 @@ export function AssistantChatScreen({ navigation, route }) {
                 <SecondaryButton
                   title="Cek Gejala Terstruktur"
                   onPress={() => navigation.navigate(ROUTES.SymptomAssessment)}
-                  style={{ flex: 1, minHeight: 40 }}
+                  style={{ flex: 1, width: undefined, minHeight: 44, paddingHorizontal: 10 }}
                 />
                 <SecondaryButton
                   title="Konsultasi Dokter"
                   onPress={() => navigation.navigate(ROUTES.Professionals, { specialty: 'doctor' })}
-                  style={{ flex: 1, minHeight: 40 }}
+                  style={{ flex: 1, width: undefined, minHeight: 44, paddingHorizontal: 10 }}
                 />
               </View>
             ) : null}

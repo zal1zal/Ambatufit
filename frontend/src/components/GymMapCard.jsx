@@ -166,7 +166,14 @@ export async function openGymInMaps(gym) {
   } catch { }
 }
 
-export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = null }) {
+export function GymMapCard({
+  gyms = [],
+  selectedId,
+  onSelect,
+  userLocation = null,
+  embedded = false,
+  compact = false,
+}) {
   const [internalSelectedId, setInternalSelectedId] = useState(null);
   const [focusSelected, setFocusSelected] = useState(false);
   const [zoomOffset, setZoomOffset] = useState(0);
@@ -320,6 +327,8 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
     onSelect?.(id);
   };
 
+  const mapHeight = compact ? 190 : MAP_HEIGHT;
+
   const viewport = useMemo(() => {
     if (!plotted.length) {
       return { tiles: [], points: [], userPoint: null, zoom: 13 };
@@ -344,18 +353,18 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
     const baseCenterLng = focusedGym ? focusedGym.longitude : (minLng + maxLng) / 2;
     const baseZoom = focusedGym
       ? 15
-      : chooseAutoZoom(minLat, maxLat, minLng, maxLng, mapWidth, MAP_HEIGHT);
+      : chooseAutoZoom(minLat, maxLat, minLng, maxLng, mapWidth, mapHeight);
     const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, baseZoom + zoomOffset));
 
     const centerWorld = latLngToWorld(baseCenterLat, baseCenterLng, zoom);
     const originX = centerWorld.x - mapWidth / 2 - panOffset.x;
-    const originY = centerWorld.y - MAP_HEIGHT / 2 - panOffset.y;
+    const originY = centerWorld.y - mapHeight / 2 - panOffset.y;
 
     const numTiles = Math.pow(2, zoom);
     const minTx = Math.floor(originX / TILE_SIZE);
     const maxTx = Math.floor((originX + mapWidth - 1) / TILE_SIZE);
     const minTy = Math.floor(originY / TILE_SIZE);
-    const maxTy = Math.floor((originY + MAP_HEIGHT - 1) / TILE_SIZE);
+    const maxTy = Math.floor((originY + mapHeight - 1) / TILE_SIZE);
 
     const tiles = [];
     for (let ty = minTy; ty <= maxTy; ty += 1) {
@@ -401,6 +410,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
     zoomOffset,
     panOffset,
     mapWidth,
+    mapHeight,
     useFallbackTiles,
   ]);
 
@@ -411,13 +421,17 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
 
   if (!gyms.length) return null;
 
+  const Wrapper = embedded ? View : Card;
+  const wrapperProps = embedded ? { style: { gap: 10 } } : {};
+
   return (
-    <Card>
-      <TechnicalLabel>Peta Lokasi Gym · AmbatuMove</TechnicalLabel>
+    <Wrapper {...wrapperProps}>
+      {!embedded ? <TechnicalLabel>Peta Lokasi Gym · AmbatuMove</TechnicalLabel> : null}
       <Text
         style={{
           fontFamily: fontFamilies.bodySemiBold,
-          fontSize: 15,
+          fontSize: 14,
+          lineHeight: 20,
           color: tokens.color.text,
         }}
       >
@@ -437,7 +451,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
           }}
           style={{
             width: '100%',
-            height: MAP_HEIGHT,
+            height: mapHeight,
             borderRadius: tokens.radius.md,
             overflow: 'hidden',
             borderWidth: 1,
@@ -449,18 +463,18 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
           {/* Fallback grid backdrop shown immediately while street map tiles stream in */}
           <Svg
             width={mapWidth}
-            height={MAP_HEIGHT}
-            viewBox={`0 0 ${mapWidth} ${MAP_HEIGHT}`}
+            height={mapHeight}
+            viewBox={`0 0 ${mapWidth} ${mapHeight}`}
             style={{ position: 'absolute', left: 0, top: 0 }}
           >
-            <Rect x="0" y="0" width={mapWidth} height={MAP_HEIGHT} fill="#E8EEF5" />
+            <Rect x="0" y="0" width={mapWidth} height={mapHeight} fill="#E8EEF5" />
             {[40, 80, 120, 160, 200, 240, 280, 320, 360].map((gx) => (
               <Line
                 key={`v-${gx}`}
                 x1={gx}
                 y1="0"
                 x2={gx}
-                y2={MAP_HEIGHT}
+                y2={mapHeight}
                 stroke="#D6E0EB"
                 strokeWidth="1"
               />
@@ -502,7 +516,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
             viewport.userPoint.x >= -20 &&
             viewport.userPoint.x <= mapWidth + 20 &&
             viewport.userPoint.y >= -20 &&
-            viewport.userPoint.y <= MAP_HEIGHT + 20 && (
+            viewport.userPoint.y <= mapHeight + 20 && (
               <View
                 pointerEvents="none"
                 style={{
@@ -532,7 +546,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
 
           {/* Interactive numbered gym pins */}
           {viewport.points.map(({ gym, index, x, y }) => {
-            if (x < -24 || x > mapWidth + 24 || y < -24 || y > MAP_HEIGHT + 24) {
+            if (x < -24 || x > mapWidth + 24 || y < -24 || y > mapHeight + 24) {
               return null;
             }
             const isSelected = active && active.id === gym.id;
@@ -718,7 +732,7 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
         </View>
       )}
 
-      {active && (
+      {!embedded && active && (
         <View style={{ gap: 4 }}>
           <Text
             style={{
@@ -757,6 +771,6 @@ export function GymMapCard({ gyms = [], selectedId, onSelect, userLocation = nul
           />
         </View>
       )}
-    </Card>
+    </Wrapper>
   );
 }

@@ -59,10 +59,13 @@ export function PersonalizedPlanScreen({ navigation, route }) {
 
   const [userAllergies, setUserAllergies] = useState([]);
   const [profileCity, setProfileCity] = useState('');
+  const [profileWorkoutTime, setProfileWorkoutTime] = useState('');
+  const [profileIntensity, setProfileIntensity] = useState('');
   const [liveGyms, setLiveGyms] = useState([]);
   const [gymsLoading, setGymsLoading] = useState(false);
   const [gymsError, setGymsError] = useState('');
   const [selectedGymId, setSelectedGymId] = useState(null);
+  const [pinnedGymId, setPinnedGymId] = useState(null);
 
   useEffect(() => {
     if (route?.params?.initialComplaint) {
@@ -81,6 +84,12 @@ export function PersonalizedPlanScreen({ navigation, route }) {
         if (!alive || !prof) return;
         if (Array.isArray(prof.allergies)) setUserAllergies(prof.allergies);
         if (typeof prof.city === 'string' && prof.city.trim()) setProfileCity(prof.city.trim());
+        if (typeof prof.preferred_workout_time === 'string') {
+          setProfileWorkoutTime(prof.preferred_workout_time);
+        }
+        if (typeof prof.preferred_intensity === 'string') {
+          setProfileIntensity(prof.preferred_intensity);
+        }
       })
       ?.catch(() => {});
     return () => {
@@ -188,6 +197,41 @@ export function PersonalizedPlanScreen({ navigation, route }) {
     const combined = [...fromPlan, ...liveGyms];
     return rankGymsForCase(combined, gymProfile, userLocation);
   }, [current, gymProfile, liveGyms, userLocation]);
+
+  const activePlanGym = useMemo(() => {
+    if (!rankedGyms.length) return null;
+    if (pinnedGymId) {
+      const found = rankedGyms.find((g) => g.id === pinnedGymId);
+      if (found) return found;
+    }
+    return rankedGyms[0];
+  }, [rankedGyms, pinnedGymId]);
+
+  const workoutTimeLabel = useMemo(() => {
+    const raw =
+      current?.personalization_basis?.preferred_workout_time || profileWorkoutTime || '';
+    return (
+      {
+        morning: 'Pagi (05.30–07.30)',
+        afternoon: 'Sore (16.30–18.30)',
+        evening: 'Malam (19.00–21.00)',
+        weekend_focus: 'Akhir Pekan',
+      }[raw] || 'Fleksibel sesuai jadwal harian'
+    );
+  }, [current?.personalization_basis?.preferred_workout_time, profileWorkoutTime]);
+
+  const intensityLabel = useMemo(() => {
+    if (gymProfile?.safetyMode === 'caution') return 'Ringan (pemulihan)';
+    const raw =
+      current?.personalization_basis?.preferred_intensity || profileIntensity || '';
+    return (
+      {
+        low: 'Ringan',
+        moderate: 'Sedang',
+        vigorous: 'Tinggi',
+      }[raw] || 'Sedang bertahap'
+    );
+  }, [current?.personalization_basis?.preferred_intensity, profileIntensity, gymProfile?.safetyMode]);
 
   const detectPlanLocation = async () => {
     setLocBusy(true);
@@ -562,39 +606,131 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                 </Card>
 
                 {gymProfile ? (
-                  <Card compact tone={gymProfile.safetyMode === 'blocked' ? 'danger' : gymProfile.safetyMode === 'caution' ? 'warning' : 'accent'} style={{ gap: 8 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <Text style={[styles.cardTitle, { marginTop: 0, flex: 1 }]}>
-                        {gymProfile.safetyMode === 'blocked'
-                          ? 'Aktivitas Gym Ditunda'
-                          : gymProfile.caseTitle}
+                  <Card
+                    compact
+                    tone={
+                      gymProfile.safetyMode === 'blocked'
+                        ? 'danger'
+                        : gymProfile.safetyMode === 'caution'
+                          ? 'warning'
+                          : 'accent'
+                    }
+                    style={{ gap: 10 }}
+                  >
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'flex-start',
+                        gap: 8,
+                      }}
+                    >
+                      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                        <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 16 }]}>
+                          {gymProfile.safetyMode === 'blocked'
+                            ? 'Aktivitas Gym Ditunda'
+                            : gymProfile.caseTitle}
+                        </Text>
+                        {gymProfile.safetyMode !== 'blocked' ? (
+                          <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                            {gymProfile.workoutFocus} · {intensityLabel} · {workoutTimeLabel}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <View style={{ flexShrink: 0 }}>
+                        <StatusBadge
+                          label={
+                            gymProfile.safetyMode === 'blocked'
+                              ? 'Ditunda'
+                              : gymProfile.safetyMode === 'caution'
+                                ? 'Perlu Pengawasan'
+                                : activePlanGym
+                                  ? 'Terhubung'
+                                  : 'Siap'
+                          }
+                          variant={
+                            gymProfile.safetyMode === 'blocked'
+                              ? 'urgent'
+                              : gymProfile.safetyMode === 'caution'
+                                ? 'review'
+                                : 'active'
+                          }
+                        />
+                      </View>
+                    </View>
+                    {gymProfile.safetyMode === 'blocked' ? (
+                      <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
+                        Karena ada indikasi darurat, tunda seluruh aktivitas gym dan segera konsultasikan kondisi Anda ke dokter.
                       </Text>
-                      <StatusBadge
-                        label={
-                          gymProfile.safetyMode === 'blocked'
-                            ? 'Ditunda'
-                            : gymProfile.safetyMode === 'caution'
-                              ? 'Perlu Pengawasan'
-                              : `${rankedGyms.length} Gym`
+                    ) : activePlanGym ? (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 10,
+                          backgroundColor: tokens.color.surface,
+                          borderWidth: 1,
+                          borderColor: tokens.color.border,
+                          borderRadius: tokens.radius.sm,
+                          padding: 10,
+                        }}
+                      >
+                        <View style={{ flexShrink: 0 }}>
+                          <GymEditorialVisual
+                            imageUrl={extractImageUrl(activePlanGym)}
+                            variant="thumb"
+                            width={44}
+                            height={44}
+                          />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              fontFamily: fontFamilies.bodySemiBold,
+                              fontSize: 14,
+                              color: tokens.color.text,
+                            }}
+                          >
+                            {activePlanGym.name}
+                          </Text>
+                          <Text numberOfLines={1} style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>
+                            {activePlanGym.distanceKm != null
+                              ? `${activePlanGym.distanceKm} km · ${activePlanGym.addressText}`
+                              : activePlanGym.addressText}
+                          </Text>
+                        </View>
+                      </View>
+                    ) : (
+                      <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
+                        {gymProfile.caseSummary}
+                      </Text>
+                    )}
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      {gymProfile.safetyMode !== 'blocked' && activePlanGym ? (
+                        <SecondaryButton
+                          title="Catat Sesi"
+                          onPress={() =>
+                            navigation.navigate(ROUTES.GymDetail, {
+                              gym_id: activePlanGym.id,
+                              gym: activePlanGym,
+                              recommendedFocus: gymProfile.workoutFocus,
+                              planCaseTitle: gymProfile.caseTitle,
+                            })
+                          }
+                          style={{ flex: 1, width: undefined, minHeight: 44, paddingHorizontal: 10 }}
+                        />
+                      ) : null}
+                      <SecondaryButton
+                        title={
+                          activePlanGym && gymProfile.safetyMode !== 'blocked'
+                            ? 'Atur Gym'
+                            : 'Lihat Panduan & Gym'
                         }
-                        variant={
-                          gymProfile.safetyMode === 'blocked'
-                            ? 'urgent'
-                            : gymProfile.safetyMode === 'caution'
-                              ? 'review'
-                              : 'active'
-                        }
+                        onPress={() => setActiveTab('gym')}
+                        style={{ flex: 1, width: undefined, minHeight: 44, paddingHorizontal: 10 }}
                       />
                     </View>
-                    <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
-                      {gymProfile.safetyMode === 'blocked'
-                        ? 'Karena ada indikasi darurat, tunda seluruh aktivitas gym dan segera konsultasikan kondisi Anda ke dokter.'
-                        : gymProfile.caseSummary}
-                    </Text>
-                    <SecondaryButton
-                      title="Lihat Panduan & Rekomendasi Gym"
-                      onPress={() => setActiveTab('gym')}
-                    />
                   </Card>
                 ) : null}
               </>
@@ -755,51 +891,134 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                     ) : null}
 
                     <Card style={{ gap: 12 }}>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <Text style={[styles.cardTitle, { marginTop: 0, flex: 1 }]}>
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          alignItems: 'flex-start',
+                          gap: 8,
+                        }}
+                      >
+                        <Text style={[styles.cardTitle, { marginTop: 0, flex: 1, minWidth: 0 }]}>
                           {gymProfile.caseTitle}
                         </Text>
-                        <StatusBadge
-                          label={gymProfile.hasSpecificCase ? 'Sesuai Kasus' : 'Sesuai Tujuan'}
-                          variant={gymProfile.safetyMode === 'caution' ? 'review' : 'active'}
-                        />
+                        <View style={{ flexShrink: 0 }}>
+                          <StatusBadge
+                            label={gymProfile.hasSpecificCase ? 'Sesuai Kasus' : 'Sesuai Rencana'}
+                            variant={gymProfile.safetyMode === 'caution' ? 'review' : 'active'}
+                          />
+                        </View>
                       </View>
                       <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
                         {gymProfile.caseSummary}
                       </Text>
 
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {/* Target Latihan Rencana — 2 kolom proporsional */}
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
                         <View
                           style={{
-                            flexGrow: 1,
-                            minWidth: '45%',
+                            flex: 1,
+                            minWidth: 0,
                             backgroundColor: tokens.color.background,
+                            borderWidth: 1,
+                            borderColor: tokens.color.border,
                             borderRadius: tokens.radius.sm,
                             padding: 10,
                             gap: 2,
                           }}
                         >
-                          <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>
+                          <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12, lineHeight: 16 }]}>
+                            Fokus & intensitas
+                          </Text>
+                          <Text
+                            style={{
+                              fontFamily: fontFamilies.bodySemiBold,
+                              fontSize: 14,
+                              lineHeight: 20,
+                              color: tokens.color.text,
+                            }}
+                          >
+                            {gymProfile.workoutFocus} · {intensityLabel}
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            backgroundColor: tokens.color.background,
+                            borderWidth: 1,
+                            borderColor: tokens.color.border,
+                            borderRadius: tokens.radius.sm,
+                            padding: 10,
+                            gap: 2,
+                          }}
+                        >
+                          <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12, lineHeight: 16 }]}>
+                            Waktu latihan
+                          </Text>
+                          <Text
+                            style={{
+                              fontFamily: fontFamilies.bodySemiBold,
+                              fontSize: 14,
+                              lineHeight: 20,
+                              color: tokens.color.text,
+                            }}
+                          >
+                            {workoutTimeLabel}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <View
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            backgroundColor: tokens.color.background,
+                            borderWidth: 1,
+                            borderColor: tokens.color.border,
+                            borderRadius: tokens.radius.sm,
+                            padding: 10,
+                            gap: 2,
+                          }}
+                        >
+                          <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12, lineHeight: 16 }]}>
                             Preferensi aktivitas
                           </Text>
-                          <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 15 }]}>
+                          <Text
+                            style={{
+                              fontFamily: fontFamilies.bodySemiBold,
+                              fontSize: 14,
+                              lineHeight: 20,
+                              color: tokens.color.text,
+                            }}
+                          >
                             {actLabel}
                           </Text>
                         </View>
                         <View
                           style={{
-                            flexGrow: 1,
-                            minWidth: '45%',
+                            flex: 1,
+                            minWidth: 0,
                             backgroundColor: tokens.color.background,
+                            borderWidth: 1,
+                            borderColor: tokens.color.border,
                             borderRadius: tokens.radius.sm,
                             padding: 10,
                             gap: 2,
                           }}
                         >
-                          <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13 }]}>
+                          <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 12, lineHeight: 16 }]}>
                             {gymProfile.hasSpecificCase ? 'Kasus / keluhan' : 'Fokus tujuan'}
                           </Text>
-                          <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 15 }]}>
+                          <Text
+                            style={{
+                              fontFamily: fontFamilies.bodySemiBold,
+                              fontSize: 14,
+                              lineHeight: 20,
+                              color: tokens.color.text,
+                            }}
+                          >
                             {gymProfile.hasSpecificCase ? gymProfile.caseSubject : goalLabel}
                           </Text>
                         </View>
@@ -809,9 +1028,14 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                         <Text style={{ fontFamily: fontFamilies.bodySemiBold, fontSize: 14, color: tokens.color.text }}>
                           Fasilitas & latihan yang dianjurkan
                         </Text>
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                        <View style={{ gap: 4 }}>
                           {gymProfile.recommendedFacilities.map((fac) => (
-                            <StatusBadge key={fac} label={fac} variant="info" />
+                            <Text
+                              key={fac}
+                              style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}
+                            >
+                              • {fac}
+                            </Text>
                           ))}
                         </View>
                       </View>
@@ -839,7 +1063,7 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                       ) : null}
 
                       {(current.activity?.guidance_notes || []).length > 0 ? (
-                        <View style={{ gap: 6 }}>
+                        <View style={{ gap: 4 }}>
                           {(current.activity?.guidance_notes || []).map((n, i) => (
                             <Text key={`a${i}`} style={[styles.bodySmall, { marginTop: 0 }]}>
                               • {n}
@@ -857,16 +1081,33 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                     </Card>
 
                     <Card style={{ gap: 12 }}>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <Text style={[styles.cardTitle, { marginTop: 0, flex: 1 }]}>
-                          Rekomendasi Gym Mitra
-                        </Text>
-                        {effectiveCity ? <StatusBadge label={effectiveCity} variant="info" /> : null}
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          alignItems: 'flex-start',
+                          gap: 8,
+                        }}
+                      >
+                        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                          <Text style={[styles.cardTitle, { marginTop: 0 }]}>
+                            Gym Pendukung Rencana
+                          </Text>
+                          <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                            Diurutkan untuk fokus {gymProfile.workoutFocus.toLowerCase()}
+                            {userLocation ? ' & jarak terdekat' : ''}.
+                          </Text>
+                        </View>
+                        {effectiveCity ? (
+                          <View style={{ flexShrink: 0 }}>
+                            <StatusBadge label={effectiveCity} variant="info" />
+                          </View>
+                        ) : null}
                       </View>
 
                       {gymsLoading && rankedGyms.length === 0 ? (
                         <Text style={[styles.bodySmall, { marginTop: 0 }]}>
-                          Mencari gym mitra AmbatuMove yang paling sesuai dengan kasus Anda...
+                          Mencari gym mitra AmbatuMove yang paling sesuai dengan rencana Anda...
                         </Text>
                       ) : null}
 
@@ -879,27 +1120,34 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                       {rankedGyms.length > 0 ? (
                         <>
                           <GymMapCard
+                            embedded
+                            compact
                             gyms={rankedGyms.map((g) => ({
                               ...g,
                               address: g.addressText,
                             }))}
-                            selectedId={selectedGymId}
+                            selectedId={selectedGymId || activePlanGym?.id}
                             userLocation={userLocation}
                             onSelect={(id) => setSelectedGymId(id)}
                           />
                           <View style={{ gap: 10 }}>
                             {rankedGyms.slice(0, 5).map((g) => {
+                              const isPinned = activePlanGym?.id === g.id;
                               const isPicked = selectedGymId === g.id;
                               return (
                                 <View
                                   key={g.id}
                                   style={{
-                                    borderWidth: isPicked ? 2 : 1,
-                                    borderColor: isPicked ? tokens.color.accent : tokens.color.border,
+                                    borderWidth: isPinned || isPicked ? 2 : 1,
+                                    borderColor: isPinned
+                                      ? tokens.color.primary
+                                      : isPicked
+                                        ? tokens.color.accent
+                                        : tokens.color.border,
                                     borderRadius: tokens.radius.sm,
                                     backgroundColor: tokens.color.background,
                                     padding: 12,
-                                    gap: 8,
+                                    gap: 10,
                                   }}
                                 >
                                   <Pressable
@@ -912,20 +1160,41 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                                         planCaseTitle: gymProfile.caseTitle,
                                       })
                                     }
-                                    style={{ gap: 6 }}
+                                    style={{ gap: 8 }}
                                   >
                                     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-                                      <GymEditorialVisual
-                                        imageUrl={extractImageUrl(g)}
-                                        variant="thumb"
-                                        width={48}
-                                        height={48}
-                                      />
-                                      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                                        <Text style={[styles.cardTitle, { marginTop: 0, fontSize: 15 }]}>
-                                          {g.name}
-                                        </Text>
-                                        <Text style={[styles.bodySmall, { marginTop: 0 }]}>
+                                      <View style={{ flexShrink: 0 }}>
+                                        <GymEditorialVisual
+                                          imageUrl={extractImageUrl(g)}
+                                          variant="thumb"
+                                          width={48}
+                                          height={48}
+                                        />
+                                      </View>
+                                      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                                        <View
+                                          style={{
+                                            flexDirection: 'row',
+                                            alignItems: 'flex-start',
+                                            justifyContent: 'space-between',
+                                            gap: 6,
+                                          }}
+                                        >
+                                          <Text
+                                            style={[
+                                              styles.cardTitle,
+                                              { marginTop: 0, fontSize: 15, lineHeight: 20, flex: 1, minWidth: 0 },
+                                            ]}
+                                          >
+                                            {g.name}
+                                          </Text>
+                                          {isPinned ? (
+                                            <View style={{ flexShrink: 0 }}>
+                                              <StatusBadge label="Pilihan Rencana" variant="active" />
+                                            </View>
+                                          ) : null}
+                                        </View>
+                                        <Text style={[styles.bodySmall, { marginTop: 0, fontSize: 13, lineHeight: 18 }]}>
                                           {g.addressText}
                                         </Text>
                                         {g.distanceKm != null ? (
@@ -947,14 +1216,29 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                                     {g.matchedTags.length > 0 ? (
                                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                                         {g.matchedTags.slice(0, 4).map((tag) => (
-                                          <StatusBadge key={`${g.id}-${tag}`} label={tag} variant="active" />
+                                          <StatusBadge key={`${g.id}-${tag}`} label={tag} variant="info" />
                                         ))}
                                       </View>
                                     ) : null}
                                   </Pressable>
                                   <View style={{ flexDirection: 'row', gap: 8 }}>
                                     <SecondaryButton
-                                      title="Detail & Catat"
+                                      title={isPinned ? 'Dipilih' : 'Pilih'}
+                                      selected={isPinned}
+                                      onPress={() => {
+                                        setPinnedGymId(g.id);
+                                        setSelectedGymId(g.id);
+                                        setNotice(`${g.name} dipasang sebagai gym pilihan rencana Anda.`);
+                                      }}
+                                      style={{
+                                        flex: 1,
+                                        width: undefined,
+                                        minHeight: 44,
+                                        paddingHorizontal: 8,
+                                      }}
+                                    />
+                                    <SecondaryButton
+                                      title="Catat Sesi"
                                       onPress={() =>
                                         navigation.navigate(ROUTES.GymDetail, {
                                           gym_id: g.id,
@@ -963,7 +1247,12 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                                           planCaseTitle: gymProfile.caseTitle,
                                         })
                                       }
-                                      style={{ flex: 1, minHeight: 40 }}
+                                      style={{
+                                        flex: 1.2,
+                                        width: undefined,
+                                        minHeight: 44,
+                                        paddingHorizontal: 8,
+                                      }}
                                     />
                                     <SecondaryButton
                                       title="Maps"
@@ -973,7 +1262,11 @@ export function PersonalizedPlanScreen({ navigation, route }) {
                                           address: g.addressText,
                                         })
                                       }
-                                      style={{ minHeight: 40, paddingHorizontal: 14 }}
+                                      style={{
+                                        width: undefined,
+                                        minHeight: 44,
+                                        paddingHorizontal: 12,
+                                      }}
                                     />
                                   </View>
                                 </View>

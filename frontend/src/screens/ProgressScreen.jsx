@@ -1226,12 +1226,12 @@ export function ProgressScreen({ navigation, route }) {
           <SecondaryButton
             title="− 1 Gelas"
             onPress={() => setWaterGlasses((g) => Math.max(0, g - 1))}
-            style={{ flex: 1 }}
+            style={{ flex: 1, width: undefined }}
           />
           <PrimaryButton
             title="+ 1 Gelas"
             onPress={() => setWaterGlasses((g) => Math.min(16, g + 1))}
-            style={{ flex: 1 }}
+            style={{ flex: 1, width: undefined }}
           />
         </View>
         <Text style={styles.label}>Durasi tidur semalam</Text>

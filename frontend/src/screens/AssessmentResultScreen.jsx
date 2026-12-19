@@ -1,10 +1,9 @@
 import React from 'react';
-import { Linking, Text, View, Pressable } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import { ApiService } from '../services/ApiService';
 import { ROUTES } from '../navigation/routeNames';
 import { t } from '../theme/copy';
 import { tokens } from '../theme/tokens';
-import { fontFamilies } from '../theme/fonts';
 import {
   AccordionSection,
   Card,
@@ -12,6 +11,7 @@ import {
   PrimaryButton,
   SafetyNotice,
   SecondaryButton,
+  StatusBadge,
   uiStyles as styles,
 } from '../components/UI';
 import { useRemote, DataState, Page } from './screenHelpers';
@@ -150,6 +150,58 @@ export function AssessmentResultScreen({ navigation, route }) {
 
           {!isUrgent && (
             <>
+              <View
+                style={[
+                  styles.notice,
+                  {
+                    backgroundColor: tokens.color.accentBackground,
+                    borderColor: tokens.color.accent,
+                    gap: 10,
+                  },
+                ]}
+              >
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.cardTitle,
+                      {
+                        fontSize: 15,
+                        lineHeight: 20,
+                        marginTop: 0,
+                        color: tokens.color.accent,
+                        flex: 1,
+                        minWidth: 0,
+                      },
+                    ]}
+                  >
+                    Informasi Obat Edukatif
+                  </Text>
+                  <View style={{ flexShrink: 0 }}>
+                    <StatusBadge label="Bukan Resep" variant="info" />
+                  </View>
+                </View>
+                <Text style={[styles.bodySmall, { marginTop: 0, color: tokens.color.text }]}>
+                  Lihat referensi obat bebas & bebas terbatas yang relevan dengan keluhan Anda, lengkap dengan peringatan keamanan dan kontraindikasi.
+                </Text>
+                <SecondaryButton
+                  title="Buka Informasi Obat Edukatif"
+                  onPress={() =>
+                    navigation.navigate(ROUTES.Medications, {
+                      assessment_id: id,
+                      fallback_otc: true,
+                    })
+                  }
+                  style={{ minHeight: 44 }}
+                />
+              </View>
+
               <Card compact style={{ gap: 8 }}>
                 <Text style={[styles.cardTitle, { marginTop: 0 }]}>
                   Sesuaikan Rencana & Aktivitas Gym
@@ -175,35 +227,6 @@ export function AssessmentResultScreen({ navigation, route }) {
                   }
                 />
               </Card>
-
-              <Pressable
-                accessibilityRole="button"
-                onPress={() =>
-                  navigation.navigate(ROUTES.Medications, {
-                    assessment_id: id,
-                    fallback_otc: true,
-                  })
-                }
-                style={({ pressed }) => ({
-                  minHeight: 48,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  paddingVertical: 14,
-                  paddingHorizontal: 14,
-                  borderRadius: tokens.radius.md,
-                  borderWidth: 1,
-                  borderColor: tokens.color.accent,
-                  backgroundColor: pressed ? tokens.color.grid : tokens.color.accentBackground,
-                })}
-              >
-                <Text style={[styles.body, { color: tokens.color.text, marginTop: 0 }]}>
-                  Informasi Obat Edukatif
-                </Text>
-                <Text style={{ fontSize: 18, color: tokens.color.accent, fontFamily: fontFamilies.bodySemiBold }}>
-                  ›
-                </Text>
-              </Pressable>
             </>
           )}
 

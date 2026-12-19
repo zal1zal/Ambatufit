@@ -39,7 +39,7 @@ export function ProfessionalsScreen({ navigation, route }) {
           <SecondaryButton
             key={l}
             selected={specialty === v}
-            style={{ flex: 1, minHeight: 44, paddingHorizontal: 8 }}
+            style={{ flex: 1, width: undefined, minHeight: 44, paddingHorizontal: 8 }}
             title={l}
             onPress={() => setSpecialty(v)}
           />

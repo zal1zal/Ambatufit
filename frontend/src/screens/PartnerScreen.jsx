@@ -147,7 +147,7 @@ export function PartnerScreen({ navigation, route, type }) {
               <SecondaryButton
                 key={label}
                 selected={!userLocation && city === val}
-                style={{ flex: 1, paddingHorizontal: 8 }}
+                style={{ flex: 1, width: undefined, minHeight: 44, paddingHorizontal: 8 }}
                 title={label}
                 onPress={() => {
                   setCity(val);
@@ -270,11 +270,13 @@ export function PartnerScreen({ navigation, route, type }) {
                     <SecondaryButton
                       title="Tandai di Peta"
                       onPress={() => setSelectedGymId(x.id)}
+                      style={{ flex: 1, width: undefined, minHeight: 44, paddingHorizontal: 10 }}
                     />
                   )}
                   <SecondaryButton
                     title="Buka di Google Maps"
                     onPress={() => openGymInMaps(x)}
+                    style={{ flex: 1, width: undefined, minHeight: 44, paddingHorizontal: 10 }}
                   />
                 </View>
                 <ProviderAttribution>Sumber: AmbatuMove</ProviderAttribution>
